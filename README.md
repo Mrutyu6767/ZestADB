@@ -13,6 +13,11 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 - **Wireless ADB:** Connect to devices over Wi-Fi (`IP:Port`) directly from the toolbar.
 - **Lightweight:** Pure .NET Framework WinForms (~20 MB RAM, zero external dependencies besides `adb.exe`).
 
+## Download & Install
+
+- **Windows Installer (Recommended):** Download **`ADBFileTransfer_Setup.exe`** from [Releases](https://github.com/Mrutyu6767/ADBFileTransfer/releases) — includes bundled `adb.exe` & USB DLLs, Desktop/Start Menu shortcuts, and Windows Apps uninstaller.
+- **Portable:** Download **`ADBFileTransfer.exe`** (requires `adb.exe` in `PATH` or `C:\platform-tools\adb.exe`).
+
 ## Requirements
 
 - Windows 10 / 11
