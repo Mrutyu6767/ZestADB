@@ -1,0 +1,51 @@
+# ADB File Transfer
+
+A lightweight, native Windows GUI for fast Android file transfers over ADB—built as a faster, more reliable alternative to Windows MTP.
+
+## Features
+
+- **Dual-Pane Browser:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with checkboxes, Select All, and Quick Jump shortcuts.
+- **Dark & Light Mode:** Sleek dark theme by default (with dark Windows title bar) and one-click Light Mode toggle.
+- **Real-Time Progress & Write Speed:** Live `%`, transferred/total MB, and `MB/s` write speed during transfers.
+- **Full-Speed ADB Push & Pull:** Transfer large files and folders without MTP freezes or disconnects.
+- **Drag & Drop:** Drag files or folders from Windows Explorer directly onto the Phone pane to push.
+- **Turbo Tar Mode:** Packs folders with thousands of small files into a `.tar` on-device before pulling for much faster transfers.
+- **Wireless ADB:** Connect to devices over Wi-Fi (`IP:Port`) directly from the toolbar.
+- **Lightweight:** Pure .NET Framework WinForms (~20 MB RAM, zero external dependencies besides `adb.exe`).
+
+## Requirements
+
+- Windows 10 / 11
+- [Android Platform Tools (`adb.exe`)](https://developer.android.com/tools/releases/platform-tools) in `PATH`, at `C:\platform-tools\adb.exe`, or placed next to `ADBFileTransfer.exe`.
+- USB Debugging enabled on your Android device.
+
+## Build from Source
+
+No Visual Studio or .NET SDK required—Windows includes the C# compiler (`csc.exe`):
+
+```bat
+build.bat
+```
+
+The compiled executable will be created at `dist\ADBFileTransfer.exe`.
+
+## Project Structure
+
+```text
+ADBFileTransfer/
+├── src/
+│   ├── Program.cs      # Application entry point
+│   ├── AdbClient.cs    # Async ADB CLI wrapper (devices, ls, push, pull, tar, wireless)
+│   └── MainForm.cs     # Dual-pane WinForms GUI
+├── build.bat           # One-click Windows build script
+├── LICENSE             # MIT License
+└── README.md
+```
+
+## Credits
+
+Created by **Mrutyu**.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
