@@ -39,6 +39,7 @@ namespace ADBFileTransferSetup
         public SetupForm()
         {
             Text = "ADB File Transfer Setup — By-Mrutyu";
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Size = new Size(520, 360);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;

@@ -8,7 +8,7 @@ if not exist "%CSC%" (
 
 if not exist "%~dp0dist" mkdir "%~dp0dist"
 
-"%CSC%" /nologo /target:winexe /optimize+ /out:"%~dp0dist\ADBFileTransfer.exe" ^
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:"%~dp0assets\app_icon.ico" /out:"%~dp0dist\ADBFileTransfer.exe" ^
     /reference:System.dll ^
     /reference:System.Core.dll ^
     /reference:System.Drawing.dll ^

@@ -30,7 +30,7 @@ if exist "%PAYLOAD%" del /q "%PAYLOAD%"
 powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('%STAGE%', '%PAYLOAD%', 'Optimal', $false)"
 if errorlevel 1 exit /b 1
 
-"%CSC%" /nologo /target:winexe /optimize+ /out:"%OUT%" ^
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:"%ROOT%\assets\app_icon.ico" /out:"%OUT%" ^
     /resource:"%PAYLOAD%",payload.zip ^
     /reference:System.dll ^
     /reference:System.Core.dll ^

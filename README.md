@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/app_icon.png" alt="ADB File Transfer Icon" width="110" />
+</p>
+
 # ADB File Transfer
 
 A lightweight, native Windows GUI for fast Android file transfers over ADB—built as a faster, more reliable alternative to Windows MTP.
