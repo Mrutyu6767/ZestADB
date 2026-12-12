@@ -108,7 +108,7 @@ namespace ADBFileTransfer
 
         private void InitializeUi()
         {
-            Text = "ADB File Transfer — By-Mrutyu";
+            Text = "ZestADB — By-Mrutyu";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Size = new Size(1220, 790);
             MinimumSize = new Size(980, 620);

@@ -2,7 +2,7 @@
   <img src="assets/app_icon.png" alt="ADB File Transfer Icon" width="110" />
 </p>
 
-# ADB File Transfer
+# ZestADB (ADB File Transfer)
 
 A lightweight, native Windows GUI for fast Android file transfers over ADB—built as a faster, more reliable alternative to Windows MTP.
 
@@ -19,7 +19,7 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 
 ## Download & Install
 
-- **Windows Installer (Recommended):** Download **`ADBFileTransfer_Setup.exe`** from [Releases](https://github.com/Mrutyu6767/ADBFileTransfer/releases) — includes bundled `adb.exe` & USB DLLs, Desktop/Start Menu shortcuts, and Windows Apps uninstaller.
+- **Windows Installer (Recommended):** Download **`ADBFileTransfer_Setup.exe`** from [Releases](https://github.com/Mrutyu6767/ZestADB/releases) — includes bundled `adb.exe` & USB DLLs, Desktop/Start Menu shortcuts, and Windows Apps uninstaller.
 - **Portable:** Download **`ADBFileTransfer.exe`** (requires `adb.exe` in `PATH` or `C:\platform-tools\adb.exe`).
 
 ## Requirements

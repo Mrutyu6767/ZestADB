@@ -38,7 +38,7 @@ namespace ADBFileTransferSetup
 
         public SetupForm()
         {
-            Text = "ADB File Transfer Setup — By-Mrutyu";
+            Text = "ZestADB Setup — By-Mrutyu";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Size = new Size(520, 360);
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -57,7 +57,7 @@ namespace ADBFileTransferSetup
 
             Label title = new Label
             {
-                Text = "ADB File Transfer Setup",
+                Text = "ZestADB Setup",
                 Font = new Font("Segoe UI", 15f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(22, 18),
