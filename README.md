@@ -24,7 +24,7 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 - **Portable:** Download **`ADBFileTransfer.exe`** (requires `adb.exe` in `PATH` or `C:\platform-tools\adb.exe`).
 
 ## Requirements
-
+- No need from v1.2.0
 - Windows 10 / 11
 - [Android Platform Tools (`adb.exe`)](https://developer.android.com/tools/releases/platform-tools) in `PATH`, at `C:\platform-tools\adb.exe`, or placed next to `ADBFileTransfer.exe`.
 - USB Debugging enabled on your Android device.
