@@ -209,7 +209,7 @@ namespace ADBFileTransferSetup
                     {
                         key.SetValue("DisplayName", "ADB File Transfer (By-Mrutyu)");
                         key.SetValue("Publisher", "Mrutyu");
-                        key.SetValue("DisplayVersion", "3.0.0");
+                        key.SetValue("DisplayVersion", "3.2.0");
                         key.SetValue("InstallLocation", installDir);
                         key.SetValue("UninstallString", "\"" + uninstPath + "\"");
                         key.SetValue("DisplayIcon", exePath);

@@ -10,11 +10,18 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 
 - **Dual-Pane Browser with Icons:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with folder/APK/archive/file icons, checkboxes, Select All, and Quick Jump shortcuts.
 - **Zero-Setup Bundled ADB & Scrcpy:** Both `adb.exe` (Platform Tools) and `scrcpy` are bundled inside the app—no manual PATH or external downloads needed!
-- **Tools Menu (v3.0.0):**
-  - **Scrcpy Control Center:** Launch screen mirroring with presets (`120 FPS Smooth`, `Low-Latency Gaming`, `Audio Only`, `Wireless`), `Stay Awake`, `Turn Screen Off`, and `Always on Top`.
-  - **ADB Logcat & Crash Catcher:** Live `logcat` stream with `Errors & Fatal`, `Fatal / Crash`, and `AndroidRuntime` filters, `dmesg`/`pstore` grabber, and **Save Bootloop Zip** export.
-  - **ADB App & Debloat Manager:** Filter User, System, and Disabled packages, Disable/Enable/Uninstall (`--user 0`), and Pull APKs.
-  - **Windows Right-Click "Send to Phone":** Toggle Explorer context menu integration to push any file or folder straight to `/sdcard/Download`.
+- **Tools Menu (v3.2.0):**
+  - **Scrcpy Control Center:** Screen mirroring presets (`120 FPS`, `Low-Latency`, `Audio Only`, `Wireless`), `Stay Awake`, `Turn Screen Off`, and `Always on Top`.
+  - **ADB Logcat & Crash Catcher:** Live `logcat` viewer, error/fatal filters, `dmesg`/`pstore`, and **Save Bootloop Zip**.
+  - **ADB App & Debloat Manager:** Filter User/System/Disabled apps, Disable/Enable/Uninstall (`--user 0`), and Pull APKs.
+  - **Screenshot & Screen Recorder:** PNG screenshots to PC/clipboard and **MP4 recording with system audio** (via bundled `scrcpy`).
+  - **Device Info, Props & Reboot:** Active slot, SELinux, battery summary, searchable `getprop`, and 1-click reboot (System/Recovery/Bootloader/Fastbootd/EDL).
+  - **Root Partition & `.img` Puller:** Scan & pull dynamic (`/dev/block/mapper`) and physical (`/dev/block/by-name`) partitions (`super`, `my_*`, `boot`, `dtbo`, etc.) straight to PC.
+  - **Smart Media Backup:** Sync `DCIM`, `Download`, `Documents`, `Pictures`, and `Music` (skips existing files).
+  - **Split APK / `.apks` / `.xapk` Installer:** Install split bundles and `.obb` files via `adb install-multiple`.
+  - **Magisk / KernelSU Module Manager:** Enable, disable, remove, and flash module `.zip` files.
+  - **Battery & Charging Monitor:** Live level, temperature, voltage, current (`mA`), health, and cycle count.
+  - **Open URL / Send Text to Phone** & **Windows Right-Click "Send to Phone"**.
 - **Material 3 Expressive UI:** Rounded cards, centered pill buttons, custom expressive progress bar, and Dark/Light Mode toggle.
 - **Real-Time Progress & Write Speed:** Live `%`, transferred/total MB, and `MB/s` write speed during transfers.
 - **Full-Speed ADB Push & Pull:** Transfer large files and folders without MTP freezes or disconnects.

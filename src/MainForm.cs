@@ -871,6 +871,54 @@ namespace ADBFileTransfer
                 if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
                 new AppManagerForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
             });
+            menu.Items.Add("Screenshot & Screen Recorder", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new ScreenCaptureForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("Device Info, Props & Reboot", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new DeviceInfoRebootForm(_adb, dev.Serial, _isDarkMode).Show(this);
+            });
+            menu.Items.Add("Root Partition Backup (boot / dtbo)", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new PartitionBackupForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("Smart Media Backup (Skip Existing)", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new SmartBackupForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("Open URL / Send Text to Phone", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new QuickSendTextForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("Split APK / .apks / .xapk Installer", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new SplitApkInstallerForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("Magisk / KernelSU Module Manager", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new ModuleManagerForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("Battery & Charging Monitor", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new BatteryMonitorForm(_adb, dev.Serial, _isDarkMode).Show(this);
+            });
             menu.Items.Add(new ToolStripSeparator());
             bool reg = ExplorerContextMenuHelper.IsRegistered();
             ToolStripMenuItem ctxItem = new ToolStripMenuItem("Right-Click \"Send to Phone\" in Windows Explorer") { Checked = reg };
