@@ -113,8 +113,8 @@ namespace ADBFileTransfer
             }
 
             Color txtColor = Enabled ? ForeColor : Color.FromArgb(150, ForeColor.R, ForeColor.G, ForeColor.B);
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, txtColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, Text, Font, rect, txtColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
     }
 
@@ -283,13 +283,74 @@ namespace ADBFileTransfer
         private double _lastSampleSec = 0;
         private bool _pollingRemote = false;
 
+        private ImageList _iconList;
+
         public MainForm()
         {
+            BuildIconList();
             InitializeUi();
             ApplyTheme(_isDarkMode);
             _currentLocalPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
             LoadLocalDirectory(_currentLocalPath);
             Shown += async delegate { await RefreshDevicesAsync(); };
+        }
+
+        private void BuildIconList()
+        {
+            _iconList = new ImageList();
+            _iconList.ImageSize = new Size(18, 18);
+            _iconList.ColorDepth = ColorDepth.Depth32Bit;
+            _iconList.Images.Add(DrawFolderIcon(Color.FromArgb(245, 185, 66), Color.FromArgb(215, 148, 35)));
+            _iconList.Images.Add(DrawFileIcon(Color.FromArgb(160, 170, 190)));
+            _iconList.Images.Add(DrawFileIcon(Color.FromArgb(61, 220, 132)));
+            _iconList.Images.Add(DrawFileIcon(Color.FromArgb(100, 160, 248)));
+        }
+
+        private static Bitmap DrawFolderIcon(Color mainColor, Color tabColor)
+        {
+            Bitmap bmp = new Bitmap(18, 18);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (SolidBrush tabBr = new SolidBrush(tabColor))
+                using (GraphicsPath tabPath = RoundedPanel.CreateRoundRect(new Rectangle(1, 2, 8, 5), 2))
+                {
+                    g.FillPath(tabBr, tabPath);
+                }
+                using (SolidBrush bodyBr = new SolidBrush(mainColor))
+                using (GraphicsPath bodyPath = RoundedPanel.CreateRoundRect(new Rectangle(1, 5, 15, 10), 2))
+                {
+                    g.FillPath(bodyBr, bodyPath);
+                }
+            }
+            return bmp;
+        }
+
+        private static Bitmap DrawFileIcon(Color badgeColor)
+        {
+            Bitmap bmp = new Bitmap(18, 18);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (SolidBrush docBr = new SolidBrush(Color.FromArgb(225, 230, 240)))
+                using (GraphicsPath docPath = RoundedPanel.CreateRoundRect(new Rectangle(3, 1, 12, 15), 2))
+                {
+                    g.FillPath(docBr, docPath);
+                }
+                using (SolidBrush barBr = new SolidBrush(badgeColor))
+                {
+                    g.FillRectangle(barBr, 5, 10, 8, 3);
+                }
+            }
+            return bmp;
+        }
+
+        private static int GetFileIconIndex(string name)
+        {
+            string ext = Path.GetExtension(name ?? "").ToLowerInvariant();
+            if (ext == ".apk") return 2;
+            if (ext == ".zip" || ext == ".tar" || ext == ".zst" || ext == ".img" || ext == ".7z" || ext == ".rar") return 3;
+            return 1;
         }
 
         private void InitializeUi()
@@ -360,10 +421,10 @@ namespace ADBFileTransfer
             _bottomCard = new RoundedPanel { Dock = DockStyle.Fill, CornerRadius = 16, Padding = new Padding(14, 10, 14, 12) };
 
             Panel actionBar = new Panel { Dock = DockStyle.Top, Height = 44 };
-            _pushBtn = CreateExpressivePill("Send to Phone  ->", 0, 4, 160, 34);
+            _pushBtn = CreateExpressivePill("Send to Phone ->", 0, 4, 160, 34);
             _pushBtn.Click += async delegate { await PushSelectedAsync(); };
 
-            _pullBtn = CreateExpressivePill("<-  Copy to PC", 168, 4, 154, 34);
+            _pullBtn = CreateExpressivePill("<- Copy to PC", 168, 4, 154, 34);
             _pullBtn.Click += async delegate { await PullSelectedAsync(); };
 
             _turboTarCheck = new CheckBox
@@ -477,7 +538,7 @@ namespace ADBFileTransfer
                 _localFilterLbl, _localFilterBox
             });
 
-            _localList = CreateFileListView("Name (double-click folder to open)");
+            _localList = CreateFileListView("Name (double-click folder to open)", _iconList);
             _localList.DoubleClick += delegate { OpenSelectedLocal(); };
             _localList.ItemChecked += delegate { UpdateSelectionCount(_localList, _localCountLabel); };
             _localList.KeyDown += delegate(object s, KeyEventArgs e)
@@ -539,7 +600,7 @@ namespace ADBFileTransfer
                 _remoteFilterLbl, _remoteFilterBox
             });
 
-            _remoteList = CreateFileListView("Name (double-click folder to open)");
+            _remoteList = CreateFileListView("Name (double-click folder to open)", _iconList);
             _remoteList.AllowDrop = true;
             _remoteList.DoubleClick += async delegate { await OpenSelectedRemoteAsync(); };
             _remoteList.ItemChecked += delegate { UpdateSelectionCount(_remoteList, _remoteCountLabel); };
@@ -647,7 +708,7 @@ namespace ADBFileTransfer
             };
         }
 
-        private static DoubleBufferedListView CreateFileListView(string firstColTitle)
+        private static DoubleBufferedListView CreateFileListView(string firstColTitle, ImageList icons)
         {
             DoubleBufferedListView lv = new DoubleBufferedListView
             {
@@ -657,7 +718,8 @@ namespace ADBFileTransfer
                 FullRowSelect = true,
                 GridLines = false,
                 MultiSelect = true,
-                BorderStyle = BorderStyle.None
+                BorderStyle = BorderStyle.None,
+                SmallImageList = icons
             };
             lv.Columns.Add(firstColTitle, 300);
             lv.Columns.Add("Size", 95, HorizontalAlignment.Right);
@@ -1047,7 +1109,7 @@ namespace ADBFileTransfer
                 DirectoryInfo sub = fsi as DirectoryInfo;
                 if (sub != null)
                 {
-                    ListViewItem item = new ListViewItem("[Folder] " + sub.Name);
+                    ListViewItem item = new ListViewItem(sub.Name, 0);
                     item.SubItems.Add("<Folder>");
                     item.SubItems.Add(sub.LastWriteTime.ToString("yyyy-MM-dd HH:mm"));
                     item.Tag = sub;
@@ -1056,7 +1118,7 @@ namespace ADBFileTransfer
                 else
                 {
                     FileInfo fi = fsi as FileInfo;
-                    ListViewItem item = new ListViewItem(fi.Name);
+                    ListViewItem item = new ListViewItem(fi.Name, GetFileIconIndex(fi.Name));
                     item.SubItems.Add(FormatSize(fi.Length));
                     item.SubItems.Add(fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm"));
                     item.Tag = fi;
@@ -1125,8 +1187,8 @@ namespace ADBFileTransfer
             foreach (RemoteEntry e in _allRemoteEntries)
             {
                 if (!string.IsNullOrEmpty(q) && e.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                string display = e.IsDirectory ? "[Folder] " + e.Name : e.Name;
-                ListViewItem item = new ListViewItem(display);
+                int iconIdx = e.IsDirectory ? 0 : GetFileIconIndex(e.Name);
+                ListViewItem item = new ListViewItem(e.Name, iconIdx);
                 item.SubItems.Add(e.IsDirectory ? "<Folder>" : FormatSize(e.Size));
                 item.SubItems.Add(e.Modified);
                 item.Tag = e;
