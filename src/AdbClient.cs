@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -55,6 +56,9 @@ namespace ADBFileTransfer
             string localAdb = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "adb.exe");
             if (File.Exists(localAdb)) return localAdb;
 
+            string extracted = EnsureEmbeddedPlatformTools();
+            if (!string.IsNullOrEmpty(extracted) && File.Exists(extracted)) return extracted;
+
             string platformTools = @"C:\platform-tools\adb.exe";
             if (File.Exists(platformTools)) return platformTools;
 
@@ -71,6 +75,43 @@ namespace ADBFileTransfer
                 catch { }
             }
             return "adb.exe";
+        }
+
+        private static string EnsureEmbeddedPlatformTools()
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                if (asm.GetManifestResourceInfo("adb.exe") == null) return null;
+
+                string targetDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    @"ZestADB\platform-tools"
+                );
+                Directory.CreateDirectory(targetDir);
+
+                string[] files = new[] { "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll" };
+                foreach (string name in files)
+                {
+                    string dest = Path.Combine(targetDir, name);
+                    using (Stream res = asm.GetManifestResourceStream(name))
+                    {
+                        if (res == null) continue;
+                        if (!File.Exists(dest) || new FileInfo(dest).Length != res.Length)
+                        {
+                            using (FileStream fs = File.Create(dest))
+                            {
+                                res.CopyTo(fs);
+                            }
+                        }
+                    }
+                }
+                return Path.Combine(targetDir, "adb.exe");
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public Task<AdbResult> RunAsync(string arguments, Action<string> onOutput, CancellationToken token)

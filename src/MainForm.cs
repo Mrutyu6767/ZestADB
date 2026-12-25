@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -19,6 +20,183 @@ namespace ADBFileTransfer
         }
     }
 
+    public class RoundedPanel : Panel
+    {
+        public int CornerRadius { get; set; }
+        public Color BorderColor { get; set; }
+
+        public RoundedPanel()
+        {
+            CornerRadius = 16;
+            BorderColor = Color.Transparent;
+            DoubleBuffered = true;
+            Resize += delegate { Invalidate(); };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (GraphicsPath path = CreateRoundRect(rect, CornerRadius))
+            {
+                if (BorderColor != Color.Transparent)
+                {
+                    using (Pen pen = new Pen(BorderColor, 1f))
+                    {
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+            }
+        }
+
+        public static GraphicsPath CreateRoundRect(Rectangle rect, int radius)
+        {
+            int d = Math.Min(radius * 2, Math.Min(rect.Width, rect.Height));
+            if (d < 2) d = 2;
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+            path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+            path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
+    public class PillButton : Button
+    {
+        public int CornerRadius { get; set; }
+        public Color NormalColor { get; set; }
+        public Color HoverColor { get; set; }
+        public Color OutlineColor { get; set; }
+        private bool _hovering = false;
+
+        public PillButton()
+        {
+            CornerRadius = 15;
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            MouseEnter += delegate { _hovering = true; Invalidate(); };
+            MouseLeave += delegate { _hovering = false; Invalidate(); };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            Color parentBg = Parent != null ? Parent.BackColor : BackColor;
+            using (SolidBrush clearBr = new SolidBrush(parentBg))
+            {
+                e.Graphics.FillRectangle(clearBr, ClientRectangle);
+            }
+
+            Color fill = Enabled
+                ? (_hovering ? HoverColor : NormalColor)
+                : Color.FromArgb(120, NormalColor.R, NormalColor.G, NormalColor.B);
+
+            Rectangle rect = new Rectangle(1, 1, Width - 3, Height - 3);
+            using (GraphicsPath path = RoundedPanel.CreateRoundRect(rect, CornerRadius))
+            using (SolidBrush fillBr = new SolidBrush(fill))
+            {
+                e.Graphics.FillPath(fillBr, path);
+                if (OutlineColor != Color.Transparent)
+                {
+                    using (Pen p = new Pen(OutlineColor, 1f))
+                    {
+                        e.Graphics.DrawPath(p, path);
+                    }
+                }
+            }
+
+            Color txtColor = Enabled ? ForeColor : Color.FromArgb(150, ForeColor.R, ForeColor.G, ForeColor.B);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, txtColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    public class ExpressiveProgressBar : Control
+    {
+        private int _value = 0;
+        private bool _indeterminate = false;
+        private int _marqueePos = 0;
+        private System.Windows.Forms.Timer _animTimer;
+
+        public Color TrackColor { get; set; }
+        public Color FillColor { get; set; }
+
+        public int Value
+        {
+            get { return _value; }
+            set { _value = Math.Max(0, Math.Min(100, value)); Invalidate(); }
+        }
+
+        public bool IsIndeterminate
+        {
+            get { return _indeterminate; }
+            set
+            {
+                _indeterminate = value;
+                if (_indeterminate) _animTimer.Start();
+                else _animTimer.Stop();
+                Invalidate();
+            }
+        }
+
+        public ExpressiveProgressBar()
+        {
+            DoubleBuffered = true;
+            TrackColor = Color.FromArgb(46, 50, 62);
+            FillColor = Color.FromArgb(138, 180, 248);
+            _animTimer = new System.Windows.Forms.Timer { Interval = 25 };
+            _animTimer.Tick += delegate
+            {
+                _marqueePos = (_marqueePos + 6) % Math.Max(1, Width + 120);
+                Invalidate();
+            };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle trackRect = new Rectangle(0, 2, Width - 1, Height - 5);
+            int radius = Math.Max(4, trackRect.Height / 2);
+
+            using (GraphicsPath trackPath = RoundedPanel.CreateRoundRect(trackRect, radius))
+            using (SolidBrush trackBr = new SolidBrush(TrackColor))
+            {
+                e.Graphics.FillPath(trackBr, trackPath);
+                e.Graphics.SetClip(trackPath);
+
+                if (_indeterminate)
+                {
+                    int segW = Math.Max(60, Width / 4);
+                    int x = _marqueePos - segW;
+                    Rectangle segRect = new Rectangle(x, trackRect.Y, segW, trackRect.Height);
+                    using (GraphicsPath segPath = RoundedPanel.CreateRoundRect(segRect, radius))
+                    using (SolidBrush fillBr = new SolidBrush(FillColor))
+                    {
+                        e.Graphics.FillPath(fillBr, segPath);
+                    }
+                }
+                else if (_value > 0)
+                {
+                    int fillW = Math.Max(trackRect.Height, (int)(trackRect.Width * (_value / 100.0)));
+                    Rectangle fillRect = new Rectangle(trackRect.X, trackRect.Y, fillW, trackRect.Height);
+                    using (GraphicsPath fillPath = RoundedPanel.CreateRoundRect(fillRect, radius))
+                    using (SolidBrush fillBr = new SolidBrush(FillColor))
+                    {
+                        e.Graphics.FillPath(fillBr, fillPath);
+                    }
+                }
+                e.Graphics.ResetClip();
+            }
+        }
+    }
+
     public class MainForm : Form
     {
         [DllImport("dwmapi.dll")]
@@ -29,50 +207,56 @@ namespace ADBFileTransfer
         private bool _isDarkMode = true;
         private bool _logVisible = true;
 
-        private Panel _topPanel;
+        private RoundedPanel _topPanel;
         private Panel _bottomPanel;
+        private RoundedPanel _bottomCard;
+        private RoundedPanel _localCard;
+        private RoundedPanel _remoteCard;
         private Panel _localHeader;
         private Panel _remoteHeader;
         private SplitContainer _split;
+
         private Label _devLbl;
         private Label _localTitle;
         private Label _remoteTitle;
         private Label _storageLabel;
         private Label _brandLabel;
+        private Label _localFilterLbl;
+        private Label _remoteFilterLbl;
 
         private ComboBox _deviceCombo;
-        private Button _refreshDevicesBtn;
-        private Button _wirelessBtn;
-        private Button _installApkBtn;
-        private Button _themeBtn;
+        private PillButton _refreshDevicesBtn;
+        private PillButton _wirelessBtn;
+        private PillButton _installApkBtn;
+        private PillButton _themeBtn;
         private Label _statusBadge;
 
         private TextBox _localPathBox;
         private TextBox _localFilterBox;
-        private Button _localUpBtn;
-        private Button _localBrowseBtn;
+        private PillButton _localUpBtn;
+        private PillButton _localBrowseBtn;
         private CheckBox _localSelectAll;
         private Label _localCountLabel;
         private DoubleBufferedListView _localList;
 
         private TextBox _remotePathBox;
         private TextBox _remoteFilterBox;
-        private Button _remoteUpBtn;
-        private Button _remoteRefreshBtn;
-        private Button _remoteNewFolderBtn;
-        private Button _remoteRenameBtn;
-        private Button _remoteDeleteBtn;
+        private PillButton _remoteUpBtn;
+        private PillButton _remoteRefreshBtn;
+        private PillButton _remoteNewFolderBtn;
+        private PillButton _remoteRenameBtn;
+        private PillButton _remoteDeleteBtn;
         private ComboBox _remoteQuickNav;
         private CheckBox _remoteSelectAll;
         private Label _remoteCountLabel;
         private DoubleBufferedListView _remoteList;
 
-        private Button _pushBtn;
-        private Button _pullBtn;
+        private PillButton _pushBtn;
+        private PillButton _pullBtn;
         private CheckBox _turboTarCheck;
-        private Button _cancelBtn;
-        private Button _toggleLogBtn;
-        private ProgressBar _progressBar;
+        private PillButton _cancelBtn;
+        private PillButton _toggleLogBtn;
+        private ExpressiveProgressBar _progressBar;
         private Label _progressLabel;
         private Label _speedLabel;
         private TextBox _logBox;
@@ -83,9 +267,11 @@ namespace ADBFileTransfer
         private readonly List<FileSystemInfo> _allLocalEntries = new List<FileSystemInfo>();
         private readonly List<RemoteEntry> _allRemoteEntries = new List<RemoteEntry>();
 
-        // Live transfer tracking
+        // Live transfer tracking (generation-guarded to prevent async race)
         private System.Windows.Forms.Timer _progressTimer;
         private Stopwatch _transferWatch = new Stopwatch();
+        private bool _transferActive = false;
+        private int _transferGeneration = 0;
         private string _activeTransferLabel = "";
         private string _activeLocalTarget = "";
         private string _activeRemoteTarget = "";
@@ -110,35 +296,36 @@ namespace ADBFileTransfer
         {
             Text = "ZestADB — By-Mrutyu";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            Size = new Size(1220, 790);
-            MinimumSize = new Size(980, 620);
+            Size = new Size(1240, 800);
+            MinimumSize = new Size(1000, 640);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
+            Padding = new Padding(12);
 
-            // Top bar
-            _topPanel = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(12, 10, 12, 10) };
-            _devLbl = new Label { Text = "Device:", AutoSize = true, Location = new Point(12, 18), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
-            _deviceCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(72, 14), Width = 290 };
+            // Top Material 3 Expressive Card
+            _topPanel = new RoundedPanel { Dock = DockStyle.Top, Height = 58, CornerRadius = 16, Padding = new Padding(14, 10, 14, 10) };
+            _devLbl = new Label { Text = "Device", AutoSize = true, Location = new Point(16, 19), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            _deviceCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(74, 15), Width = 285 };
             _deviceCombo.SelectedIndexChanged += async delegate
             {
                 await LoadRemoteDirectoryAsync(_currentRemotePath);
                 await UpdateStorageInfoAsync();
             };
 
-            _refreshDevicesBtn = CreateButton("Refresh", 370, 13, 76);
+            _refreshDevicesBtn = CreateTonalPill("Refresh", 367, 13, 82);
             _refreshDevicesBtn.Click += async delegate { await RefreshDevicesAsync(); };
 
-            _wirelessBtn = CreateButton("Wi-Fi ADB", 452, 13, 90);
+            _wirelessBtn = CreateTonalPill("Wi-Fi ADB", 455, 13, 94);
             _wirelessBtn.Click += async delegate { await ConnectWirelessAsync(); };
 
-            _installApkBtn = CreateButton("Install APK", 548, 13, 96);
+            _installApkBtn = CreateTonalPill("Install APK", 555, 13, 100);
             _installApkBtn.Click += async delegate { await InstallApkDialogAsync(); };
 
             _statusBadge = new Label
             {
                 Text = "Checking...",
                 AutoSize = true,
-                Location = new Point(656, 18),
+                Location = new Point(668, 19),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
             };
 
@@ -146,15 +333,15 @@ namespace ADBFileTransfer
             {
                 Text = "",
                 AutoSize = false,
-                Width = 230,
+                Width = 225,
                 Height = 22,
                 TextAlign = ContentAlignment.MiddleRight,
-                Location = new Point(850, 17),
+                Location = new Point(850, 18),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9f)
             };
 
-            _themeBtn = CreateButton("Light Mode", 1090, 13, 100);
+            _themeBtn = CreateTonalPill("Light Mode", 1086, 13, 104);
             _themeBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _themeBtn.Click += delegate
             {
@@ -168,28 +355,29 @@ namespace ADBFileTransfer
                 _statusBadge, _storageLabel, _themeBtn
             });
 
-            // Bottom transfer bar + progress + log
-            _bottomPanel = new Panel { Dock = DockStyle.Bottom, Height = 225, Padding = new Padding(12, 8, 12, 10) };
+            // Bottom Expressive Card (Actions + Progress + Log)
+            _bottomPanel = new Panel { Dock = DockStyle.Bottom, Height = 232, Padding = new Padding(0, 10, 0, 0) };
+            _bottomCard = new RoundedPanel { Dock = DockStyle.Fill, CornerRadius = 16, Padding = new Padding(14, 10, 14, 12) };
 
-            Panel actionBar = new Panel { Dock = DockStyle.Top, Height = 42 };
-            _pushBtn = CreateAccentButton("Send to Phone  ->", 0, 5, 150, Color.FromArgb(0, 120, 212));
+            Panel actionBar = new Panel { Dock = DockStyle.Top, Height = 44 };
+            _pushBtn = CreateExpressivePill("Send to Phone  ->", 0, 4, 160, 34);
             _pushBtn.Click += async delegate { await PushSelectedAsync(); };
 
-            _pullBtn = CreateAccentButton("<-  Copy to PC", 158, 5, 150, Color.FromArgb(16, 134, 56));
+            _pullBtn = CreateExpressivePill("<-  Copy to PC", 168, 4, 154, 34);
             _pullBtn.Click += async delegate { await PullSelectedAsync(); };
 
             _turboTarCheck = new CheckBox
             {
-                Text = "Fast Folder Mode (.tar for many small files)",
+                Text = "Fast Folder Mode (.tar for small files)",
                 AutoSize = true,
-                Location = new Point(324, 11)
+                Location = new Point(338, 11)
             };
 
-            _cancelBtn = CreateButton("Cancel", 630, 7, 80);
+            _cancelBtn = CreateTonalPill("Cancel", 620, 6, 82);
             _cancelBtn.Enabled = false;
             _cancelBtn.Click += delegate { if (_cts != null) _cts.Cancel(); };
 
-            _toggleLogBtn = CreateButton("Hide Log", 980, 7, 84);
+            _toggleLogBtn = CreateTonalPill("Hide Log", 974, 6, 88);
             _toggleLogBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _toggleLogBtn.Click += delegate { ToggleLogPanel(); };
 
@@ -197,17 +385,17 @@ namespace ADBFileTransfer
             {
                 Text = "By-Mrutyu",
                 AutoSize = false,
-                Width = 105,
-                Height = 27,
+                Width = 100,
+                Height = 28,
                 TextAlign = ContentAlignment.MiddleRight,
-                Location = new Point(1072, 7),
+                Location = new Point(1068, 7),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
             };
 
             actionBar.Controls.AddRange(new Control[] { _pushBtn, _pullBtn, _turboTarCheck, _cancelBtn, _toggleLogBtn, _brandLabel });
 
-            Panel progressPanel = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(0, 2, 0, 6) };
+            Panel progressPanel = new Panel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(0, 2, 0, 6) };
             Panel progressTextRow = new Panel { Dock = DockStyle.Top, Height = 22 };
             _progressLabel = new Label
             {
@@ -230,13 +418,7 @@ namespace ADBFileTransfer
             progressTextRow.Controls.Add(_progressLabel);
             progressTextRow.Controls.Add(_speedLabel);
 
-            _progressBar = new ProgressBar
-            {
-                Dock = DockStyle.Fill,
-                Minimum = 0,
-                Maximum = 100,
-                Style = ProgressBarStyle.Continuous
-            };
+            _progressBar = new ExpressiveProgressBar { Dock = DockStyle.Fill };
             progressPanel.Controls.Add(_progressBar);
             progressPanel.Controls.Add(progressTextRow);
 
@@ -247,50 +429,52 @@ namespace ADBFileTransfer
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
                 Font = new Font("Consolas", 9f),
-                BorderStyle = BorderStyle.FixedSingle
+                BorderStyle = BorderStyle.None
             };
 
-            _bottomPanel.Controls.Add(_logBox);
-            _bottomPanel.Controls.Add(progressPanel);
-            _bottomPanel.Controls.Add(actionBar);
+            _bottomCard.Controls.Add(_logBox);
+            _bottomCard.Controls.Add(progressPanel);
+            _bottomCard.Controls.Add(actionBar);
+            _bottomPanel.Controls.Add(_bottomCard);
 
-            // Split container
+            // Split container for PC & Phone Cards
             _split = new SplitContainer
             {
                 Dock = DockStyle.Fill,
                 Orientation = Orientation.Vertical,
-                SplitterWidth = 8,
-                Padding = new Padding(12, 8, 12, 0)
+                SplitterWidth = 10,
+                Padding = new Padding(0, 10, 0, 0)
             };
             Load += delegate { _split.SplitterDistance = _split.Width / 2; };
 
-            // Left: PC Pane
-            _localHeader = new Panel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(8, 6, 8, 4) };
-            _localTitle = new Label { Text = "Your Computer (PC)", AutoSize = true, Location = new Point(8, 7), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
-            _localSelectAll = new CheckBox { Text = "Select All", AutoSize = true, Location = new Point(165, 8) };
+            // Left: PC Card
+            _localCard = new RoundedPanel { Dock = DockStyle.Fill, CornerRadius = 16, Padding = new Padding(12, 10, 12, 12) };
+            _localHeader = new Panel { Dock = DockStyle.Top, Height = 96 };
+            _localTitle = new Label { Text = "Your Computer (PC)", AutoSize = true, Location = new Point(2, 4), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
+            _localSelectAll = new CheckBox { Text = "Select All", AutoSize = true, Location = new Point(170, 6) };
             _localSelectAll.CheckedChanged += delegate { ToggleAllChecked(_localList, _localSelectAll.Checked); };
-            _localCountLabel = new Label { Text = "0 checked", AutoSize = true, Location = new Point(256, 9) };
+            _localCountLabel = new Label { Text = "0 checked", AutoSize = true, Location = new Point(260, 7) };
 
-            _localUpBtn = CreateButton("Up", 8, 33, 46);
+            _localUpBtn = CreateTonalPill("Up", 2, 32, 48);
             _localUpBtn.Click += delegate { NavigateLocalUp(); };
-            _localPathBox = new TextBox { Location = new Point(60, 34), Width = 420, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            _localPathBox = new TextBox { Location = new Point(56, 35), Width = 406, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _localPathBox.KeyDown += delegate(object s, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; LoadLocalDirectory(_localPathBox.Text.Trim()); }
             };
-            _localBrowseBtn = CreateButton("Browse...", 486, 33, 82);
+            _localBrowseBtn = CreateTonalPill("Browse", 468, 32, 78);
             _localBrowseBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _localBrowseBtn.Click += delegate { BrowseLocalFolder(); };
 
-            Label localFilterLbl = new Label { Text = "Filter:", AutoSize = true, Location = new Point(8, 66) };
-            _localFilterBox = new TextBox { Location = new Point(60, 63), Width = 508, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            _localFilterLbl = new Label { Text = "Filter:", AutoSize = true, Location = new Point(2, 68) };
+            _localFilterBox = new TextBox { Location = new Point(56, 65), Width = 490, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _localFilterBox.TextChanged += delegate { RenderLocalEntries(); };
 
             _localHeader.Controls.AddRange(new Control[]
             {
                 _localTitle, _localSelectAll, _localCountLabel,
                 _localUpBtn, _localPathBox, _localBrowseBtn,
-                localFilterLbl, _localFilterBox
+                _localFilterLbl, _localFilterBox
             });
 
             _localList = CreateFileListView("Name (double-click folder to open)");
@@ -304,53 +488,55 @@ namespace ADBFileTransfer
             };
             _localList.ContextMenuStrip = BuildLocalContextMenu();
 
-            _split.Panel1.Controls.Add(_localList);
-            _split.Panel1.Controls.Add(_localHeader);
+            _localCard.Controls.Add(_localList);
+            _localCard.Controls.Add(_localHeader);
+            _split.Panel1.Controls.Add(_localCard);
 
-            // Right: Phone Pane
-            _remoteHeader = new Panel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(8, 6, 8, 4) };
-            _remoteTitle = new Label { Text = "Android Phone (Drop files here)", AutoSize = true, Location = new Point(8, 7), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
-            _remoteSelectAll = new CheckBox { Text = "Select All", AutoSize = true, Location = new Point(235, 8) };
+            // Right: Phone Card
+            _remoteCard = new RoundedPanel { Dock = DockStyle.Fill, CornerRadius = 16, Padding = new Padding(12, 10, 12, 12) };
+            _remoteHeader = new Panel { Dock = DockStyle.Top, Height = 96 };
+            _remoteTitle = new Label { Text = "Android Phone (Drop files here)", AutoSize = true, Location = new Point(2, 4), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
+            _remoteSelectAll = new CheckBox { Text = "Select All", AutoSize = true, Location = new Point(236, 6) };
             _remoteSelectAll.CheckedChanged += delegate { ToggleAllChecked(_remoteList, _remoteSelectAll.Checked); };
-            _remoteCountLabel = new Label { Text = "0 checked", AutoSize = true, Location = new Point(324, 9) };
+            _remoteCountLabel = new Label { Text = "0 checked", AutoSize = true, Location = new Point(324, 7) };
 
-            _remoteQuickNav = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(422, 5), Width = 148, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _remoteQuickNav = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(406, 3), Width = 142, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _remoteQuickNav.Items.AddRange(new object[] { "Quick Jump...", "Internal Storage (/sdcard)", "Downloads", "Camera (DCIM)", "Documents" });
             _remoteQuickNav.SelectedIndex = 0;
             _remoteQuickNav.SelectedIndexChanged += async delegate { await HandleQuickNavAsync(); };
 
-            _remoteUpBtn = CreateButton("Up", 8, 33, 46);
+            _remoteUpBtn = CreateTonalPill("Up", 2, 32, 46);
             _remoteUpBtn.Click += async delegate { await NavigateRemoteUpAsync(); };
-            _remotePathBox = new TextBox { Text = _currentRemotePath, Location = new Point(60, 34), Width = 232, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            _remotePathBox = new TextBox { Text = _currentRemotePath, Location = new Point(54, 35), Width = 216, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _remotePathBox.KeyDown += async delegate(object s, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await LoadRemoteDirectoryAsync(_remotePathBox.Text.Trim()); }
             };
-            _remoteNewFolderBtn = CreateButton("+ Folder", 298, 33, 72);
+            _remoteNewFolderBtn = CreateTonalPill("+ Folder", 276, 32, 72);
             _remoteNewFolderBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _remoteNewFolderBtn.Click += async delegate { await CreateRemoteFolderAsync(); };
 
-            _remoteRenameBtn = CreateButton("Rename", 374, 33, 66);
+            _remoteRenameBtn = CreateTonalPill("Rename", 352, 32, 68);
             _remoteRenameBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _remoteRenameBtn.Click += async delegate { await RenameRemoteSelectedAsync(); };
 
-            _remoteDeleteBtn = CreateButton("Delete", 444, 33, 60);
+            _remoteDeleteBtn = CreateTonalPill("Delete", 424, 32, 60);
             _remoteDeleteBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _remoteDeleteBtn.Click += async delegate { await DeleteRemoteSelectedAsync(); };
 
-            _remoteRefreshBtn = CreateButton("Reload", 508, 33, 62);
+            _remoteRefreshBtn = CreateTonalPill("Reload", 488, 32, 60);
             _remoteRefreshBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _remoteRefreshBtn.Click += async delegate { await LoadRemoteDirectoryAsync(_currentRemotePath); };
 
-            Label remoteFilterLbl = new Label { Text = "Filter:", AutoSize = true, Location = new Point(8, 66) };
-            _remoteFilterBox = new TextBox { Location = new Point(60, 63), Width = 510, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            _remoteFilterLbl = new Label { Text = "Filter:", AutoSize = true, Location = new Point(2, 68) };
+            _remoteFilterBox = new TextBox { Location = new Point(54, 65), Width = 494, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _remoteFilterBox.TextChanged += delegate { RenderRemoteEntries(); };
 
             _remoteHeader.Controls.AddRange(new Control[]
             {
                 _remoteTitle, _remoteSelectAll, _remoteCountLabel, _remoteQuickNav,
                 _remoteUpBtn, _remotePathBox, _remoteNewFolderBtn, _remoteRenameBtn, _remoteDeleteBtn, _remoteRefreshBtn,
-                remoteFilterLbl, _remoteFilterBox
+                _remoteFilterLbl, _remoteFilterBox
             });
 
             _remoteList = CreateFileListView("Name (double-click folder to open)");
@@ -375,8 +561,9 @@ namespace ADBFileTransfer
                 if (dropped != null && dropped.Length > 0) await PushPathsAsync(dropped);
             };
 
-            _split.Panel2.Controls.Add(_remoteList);
-            _split.Panel2.Controls.Add(_remoteHeader);
+            _remoteCard.Controls.Add(_remoteList);
+            _remoteCard.Controls.Add(_remoteHeader);
+            _split.Panel2.Controls.Add(_remoteCard);
 
             Controls.Add(_split);
             Controls.Add(_bottomPanel);
@@ -431,39 +618,33 @@ namespace ADBFileTransfer
         {
             _logVisible = !_logVisible;
             _logBox.Visible = _logVisible;
-            _bottomPanel.Height = _logVisible ? 225 : 104;
+            _bottomPanel.Height = _logVisible ? 232 : 120;
             _toggleLogBtn.Text = _logVisible ? "Hide Log" : "Show Log";
         }
 
-        private static Button CreateButton(string text, int x, int y, int width)
+        private static PillButton CreateTonalPill(string text, int x, int y, int width)
         {
-            Button btn = new Button
+            return new PillButton
             {
                 Text = text,
                 Location = new Point(x, y),
-                Size = new Size(width, 28),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                Size = new Size(width, 30),
+                CornerRadius = 15,
+                Font = new Font("Segoe UI", 9f, FontStyle.Regular)
             };
-            btn.FlatAppearance.BorderSize = 1;
-            return btn;
         }
 
-        private static Button CreateAccentButton(string text, int x, int y, int width, Color bg)
+        private static PillButton CreateExpressivePill(string text, int x, int y, int width, int height)
         {
-            Button btn = new Button
+            return new PillButton
             {
                 Text = text,
                 Location = new Point(x, y),
-                Size = new Size(width, 32),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = bg,
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Size = new Size(width, height),
+                CornerRadius = height / 2,
+                OutlineColor = Color.Transparent,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
             };
-            btn.FlatAppearance.BorderSize = 0;
-            return btn;
         }
 
         private static DoubleBufferedListView CreateFileListView(string firstColTitle)
@@ -476,7 +657,7 @@ namespace ADBFileTransfer
                 FullRowSelect = true,
                 GridLines = false,
                 MultiSelect = true,
-                BorderStyle = BorderStyle.FixedSingle
+                BorderStyle = BorderStyle.None
             };
             lv.Columns.Add(firstColTitle, 300);
             lv.Columns.Add("Size", 95, HorizontalAlignment.Right);
@@ -493,24 +674,38 @@ namespace ADBFileTransfer
             }
             catch { }
 
-            Color formBg = dark ? Color.FromArgb(20, 22, 28) : Color.FromArgb(242, 244, 248);
-            Color cardBg = dark ? Color.FromArgb(30, 33, 42) : Color.White;
-            Color listBg = dark ? Color.FromArgb(25, 27, 34) : Color.White;
-            Color inputBg = dark ? Color.FromArgb(40, 44, 54) : Color.White;
-            Color btnBg = dark ? Color.FromArgb(46, 51, 63) : Color.FromArgb(248, 249, 251);
-            Color btnHover = dark ? Color.FromArgb(60, 67, 82) : Color.FromArgb(232, 236, 243);
-            Color btnBorder = dark ? Color.FromArgb(66, 73, 89) : Color.FromArgb(205, 210, 220);
-            Color textFg = dark ? Color.FromArgb(234, 237, 243) : Color.FromArgb(28, 32, 40);
-            Color mutedFg = dark ? Color.FromArgb(158, 166, 180) : Color.DimGray;
-            Color accentFg = dark ? Color.FromArgb(90, 178, 255) : Color.FromArgb(0, 102, 180);
+            Color surface = dark ? Color.FromArgb(18, 19, 24) : Color.FromArgb(244, 246, 251);
+            Color surfaceCard = dark ? Color.FromArgb(29, 31, 40) : Color.White;
+            Color listBg = dark ? Color.FromArgb(23, 24, 31) : Color.FromArgb(250, 251, 254);
+            Color inputBg = dark ? Color.FromArgb(39, 42, 54) : Color.FromArgb(241, 244, 249);
+            Color cardBorder = dark ? Color.FromArgb(52, 56, 72) : Color.FromArgb(220, 226, 236);
 
-            BackColor = formBg;
+            Color tonalBg = dark ? Color.FromArgb(43, 46, 59) : Color.FromArgb(232, 238, 248);
+            Color tonalHover = dark ? Color.FromArgb(56, 61, 78) : Color.FromArgb(216, 226, 242);
+            Color tonalBorder = dark ? Color.FromArgb(64, 70, 88) : Color.FromArgb(204, 213, 228);
+
+            Color pushBg = dark ? Color.FromArgb(76, 141, 246) : Color.FromArgb(11, 87, 208);
+            Color pushHover = dark ? Color.FromArgb(100, 158, 250) : Color.FromArgb(26, 102, 224);
+            Color pullBg = dark ? Color.FromArgb(46, 155, 86) : Color.FromArgb(20, 108, 46);
+            Color pullHover = dark ? Color.FromArgb(62, 175, 104) : Color.FromArgb(28, 128, 58);
+
+            Color textFg = dark ? Color.FromArgb(227, 226, 233) : Color.FromArgb(27, 28, 32);
+            Color mutedFg = dark ? Color.FromArgb(158, 163, 176) : Color.FromArgb(95, 99, 104);
+            Color accentFg = dark ? Color.FromArgb(138, 180, 248) : Color.FromArgb(11, 87, 208);
+
+            BackColor = surface;
             ForeColor = textFg;
-            _topPanel.BackColor = cardBg;
-            _bottomPanel.BackColor = formBg;
-            _split.BackColor = formBg;
-            _localHeader.BackColor = cardBg;
-            _remoteHeader.BackColor = cardBg;
+            _bottomPanel.BackColor = surface;
+            _split.BackColor = surface;
+
+            foreach (RoundedPanel card in new[] { _topPanel, _bottomCard, _localCard, _remoteCard })
+            {
+                card.BackColor = surfaceCard;
+                card.BorderColor = cardBorder;
+                card.Invalidate();
+            }
+            _localHeader.BackColor = surfaceCard;
+            _remoteHeader.BackColor = surfaceCard;
 
             _devLbl.ForeColor = textFg;
             _localTitle.ForeColor = textFg;
@@ -520,24 +715,21 @@ namespace ADBFileTransfer
             _turboTarCheck.ForeColor = textFg;
             _localCountLabel.ForeColor = mutedFg;
             _remoteCountLabel.ForeColor = mutedFg;
+            _localFilterLbl.ForeColor = mutedFg;
+            _remoteFilterLbl.ForeColor = mutedFg;
             _storageLabel.ForeColor = mutedFg;
             _brandLabel.ForeColor = accentFg;
             _progressLabel.ForeColor = textFg;
             _speedLabel.ForeColor = accentFg;
 
+            _progressBar.TrackColor = dark ? Color.FromArgb(44, 48, 60) : Color.FromArgb(220, 227, 238);
+            _progressBar.FillColor = accentFg;
+            _progressBar.Invalidate();
+
             _localList.BackColor = listBg;
             _localList.ForeColor = textFg;
             _remoteList.BackColor = listBg;
             _remoteList.ForeColor = textFg;
-
-            foreach (Control c in _localHeader.Controls)
-            {
-                if (c is Label && c != _localTitle && c != _localCountLabel) c.ForeColor = mutedFg;
-            }
-            foreach (Control c in _remoteHeader.Controls)
-            {
-                if (c is Label && c != _remoteTitle && c != _remoteCountLabel) c.ForeColor = mutedFg;
-            }
 
             foreach (TextBox tb in new[] { _localPathBox, _remotePathBox, _localFilterBox, _remoteFilterBox })
             {
@@ -551,7 +743,15 @@ namespace ADBFileTransfer
                 cb.ForeColor = textFg;
                 cb.FlatStyle = FlatStyle.Flat;
             }
-            foreach (Button btn in new[]
+
+            _pushBtn.NormalColor = pushBg;
+            _pushBtn.HoverColor = pushHover;
+            _pushBtn.ForeColor = Color.White;
+            _pullBtn.NormalColor = pullBg;
+            _pullBtn.HoverColor = pullHover;
+            _pullBtn.ForeColor = Color.White;
+
+            foreach (PillButton btn in new[]
             {
                 _refreshDevicesBtn, _wirelessBtn, _installApkBtn, _themeBtn,
                 _localUpBtn, _localBrowseBtn,
@@ -559,13 +759,14 @@ namespace ADBFileTransfer
                 _cancelBtn, _toggleLogBtn
             })
             {
-                btn.BackColor = btnBg;
+                btn.NormalColor = tonalBg;
+                btn.HoverColor = tonalHover;
+                btn.OutlineColor = tonalBorder;
                 btn.ForeColor = textFg;
-                btn.FlatAppearance.BorderColor = btnBorder;
-                btn.FlatAppearance.MouseOverBackColor = btnHover;
+                btn.Invalidate();
             }
 
-            _logBox.BackColor = dark ? Color.FromArgb(14, 16, 20) : Color.FromArgb(24, 26, 30);
+            _logBox.BackColor = dark ? Color.FromArgb(14, 15, 20) : Color.FromArgb(24, 26, 32);
             _logBox.ForeColor = Color.FromArgb(220, 224, 230);
             _themeBtn.Text = dark ? "Light Mode" : "Dark Mode";
         }
@@ -607,11 +808,17 @@ namespace ADBFileTransfer
             _pullBtn.Enabled = !busy;
             _installApkBtn.Enabled = !busy;
             _cancelBtn.Enabled = busy;
+            _pushBtn.Invalidate();
+            _pullBtn.Invalidate();
+            _installApkBtn.Invalidate();
+            _cancelBtn.Invalidate();
             if (!busy) _progressTimer.Stop();
         }
 
         private void StartProgressTracking(string label, long totalBytes, bool isPull, string localTarget, string serial, string remoteTarget)
         {
+            _transferGeneration++;
+            _transferActive = true;
             _activeTransferLabel = label;
             _totalTransferBytes = totalBytes;
             _isPullActive = isPull;
@@ -623,8 +830,8 @@ namespace ADBFileTransfer
             _lastSampleSec = 0;
             _pollingRemote = false;
             _transferWatch.Restart();
-            _progressBar.Style = ProgressBarStyle.Marquee;
             _progressBar.Value = 0;
+            _progressBar.IsIndeterminate = true;
             _progressLabel.Text = label + " 0%";
             _speedLabel.Text = "Write Speed: starting...";
             _progressTimer.Start();
@@ -632,9 +839,17 @@ namespace ADBFileTransfer
 
         private void FinishProgressTracking(bool success, long bytesDone)
         {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<bool, long>(FinishProgressTracking), success, bytesDone);
+                return;
+            }
+            _transferActive = false;
+            _transferGeneration++;
             _progressTimer.Stop();
             _transferWatch.Stop();
-            _progressBar.Style = ProgressBarStyle.Continuous;
+            _progressBar.IsIndeterminate = false;
+
             double sec = Math.Max(_transferWatch.Elapsed.TotalSeconds, 0.01);
             double mbps = (bytesDone / (1024.0 * 1024.0)) / sec;
 
@@ -653,6 +868,8 @@ namespace ADBFileTransfer
 
         private async void UpdateLiveProgressTick()
         {
+            if (!_transferActive) return;
+            int gen = _transferGeneration;
             double elapsed = _transferWatch.Elapsed.TotalSeconds;
             long written = 0;
 
@@ -668,17 +885,19 @@ namespace ADBFileTransfer
                     try
                     {
                         long rSize = await _adb.GetRemoteSizeBytesAsync(_activeSerial, _activeRemoteTarget, CancellationToken.None);
+                        if (!_transferActive || gen != _transferGeneration) return;
                         if (rSize > _remoteWrittenBytes) _remoteWrittenBytes = rSize;
                     }
                     catch { }
                     finally { _pollingRemote = false; }
                 }
+                if (!_transferActive || gen != _transferGeneration) return;
                 written = _remoteWrittenBytes;
             }
 
             if (written > 0 && _totalTransferBytes > 0)
             {
-                if (_progressBar.Style != ProgressBarStyle.Continuous) _progressBar.Style = ProgressBarStyle.Continuous;
+                if (_progressBar.IsIndeterminate) _progressBar.IsIndeterminate = false;
                 int pct = (int)Math.Min(99, (written * 100L) / _totalTransferBytes);
                 _progressBar.Value = pct;
                 _progressLabel.Text = string.Format("{0} {1}% ({2} / {3})", _activeTransferLabel, pct, FormatSize(written), FormatSize(_totalTransferBytes));
@@ -1224,8 +1443,8 @@ namespace ADBFileTransfer
                 dlg.MinimizeBox = false;
                 if (dark)
                 {
-                    dlg.BackColor = Color.FromArgb(30, 33, 42);
-                    dlg.ForeColor = Color.FromArgb(234, 237, 243);
+                    dlg.BackColor = Color.FromArgb(29, 31, 40);
+                    dlg.ForeColor = Color.FromArgb(227, 226, 233);
                 }
 
                 Label lbl = new Label { Text = prompt, Left = 14, Top = 14, Width = 360 };
@@ -1234,13 +1453,13 @@ namespace ADBFileTransfer
                 Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Left = 295, Top = 76, Width = 75 };
                 if (dark)
                 {
-                    tb.BackColor = Color.FromArgb(44, 48, 58);
+                    tb.BackColor = Color.FromArgb(39, 42, 54);
                     tb.ForeColor = Color.White;
                     ok.FlatStyle = FlatStyle.Flat;
-                    ok.BackColor = Color.FromArgb(0, 120, 212);
+                    ok.BackColor = Color.FromArgb(76, 141, 246);
                     ok.ForeColor = Color.White;
                     cancel.FlatStyle = FlatStyle.Flat;
-                    cancel.BackColor = Color.FromArgb(48, 53, 64);
+                    cancel.BackColor = Color.FromArgb(43, 46, 59);
                     cancel.ForeColor = Color.White;
                 }
                 dlg.AcceptButton = ok;

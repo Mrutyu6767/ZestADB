@@ -8,7 +8,14 @@ if not exist "%CSC%" (
 
 if not exist "%~dp0dist" mkdir "%~dp0dist"
 
-"%CSC%" /nologo /target:winexe /optimize+ /win32icon:"%~dp0assets\app_icon.ico" /out:"%~dp0dist\ADBFileTransfer.exe" ^
+set "PT_RES="
+if exist "C:\platform-tools\adb.exe" (
+    set "PT_RES=/resource:C:\platform-tools\adb.exe,adb.exe /resource:C:\platform-tools\AdbWinApi.dll,AdbWinApi.dll /resource:C:\platform-tools\AdbWinUsbApi.dll,AdbWinUsbApi.dll"
+)
+
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:"%~dp0assets\app_icon.ico" ^
+    %PT_RES% ^
+    /out:"%~dp0dist\ADBFileTransfer.exe" ^
     /reference:System.dll ^
     /reference:System.Core.dll ^
     /reference:System.Drawing.dll ^

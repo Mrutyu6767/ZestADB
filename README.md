@@ -9,7 +9,8 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 ## Features
 
 - **Dual-Pane Browser:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with checkboxes, Select All, and Quick Jump shortcuts.
-- **Dark & Light Mode:** Sleek dark theme by default (with dark Windows title bar) and one-click Light Mode toggle.
+- **Zero-Setup Bundled ADB:** Both the installer and portable `.exe` bundle `adb.exe` & USB DLLs—no manual Platform Tools or system PATH setup needed!
+- **Material 3 Expressive UI:** Rounded cards, pill buttons, custom expressive progress bar, and Dark/Light Mode toggle.
 - **Real-Time Progress & Write Speed:** Live `%`, transferred/total MB, and `MB/s` write speed during transfers.
 - **Full-Speed ADB Push & Pull:** Transfer large files and folders without MTP freezes or disconnects.
 - **Drag & Drop:** Drag files or folders from Windows Explorer directly onto the Phone pane to push.
