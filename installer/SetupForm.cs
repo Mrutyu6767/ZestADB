@@ -152,8 +152,8 @@ namespace ADBFileTransferSetup
             {
                 await Task.Run(delegate
                 {
-                    SetStatus("Stopping running instances & ADB server...", 10);
-                    foreach (string procName in new[] { "ADBFileTransfer", "adb" })
+                    SetStatus("Stopping running instances, ADB & scrcpy...", 10);
+                    foreach (string procName in new[] { "ADBFileTransfer", "adb", "scrcpy" })
                     {
                         foreach (Process p in Process.GetProcessesByName(procName))
                         {
@@ -209,7 +209,7 @@ namespace ADBFileTransferSetup
                     {
                         key.SetValue("DisplayName", "ADB File Transfer (By-Mrutyu)");
                         key.SetValue("Publisher", "Mrutyu");
-                        key.SetValue("DisplayVersion", "1.2.0");
+                        key.SetValue("DisplayVersion", "3.0.0");
                         key.SetValue("InstallLocation", installDir);
                         key.SetValue("UninstallString", "\"" + uninstPath + "\"");
                         key.SetValue("DisplayIcon", exePath);

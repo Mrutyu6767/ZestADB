@@ -35,11 +35,19 @@ namespace ADBFileTransfer
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color outerBg = Parent != null ? Parent.BackColor : BackColor;
+            using (SolidBrush clearBr = new SolidBrush(outerBg))
+            {
+                e.Graphics.FillRectangle(clearBr, ClientRectangle);
+            }
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (GraphicsPath path = CreateRoundRect(rect, CornerRadius))
             {
+                using (SolidBrush fillBr = new SolidBrush(BackColor))
+                {
+                    e.Graphics.FillPath(fillBr, path);
+                }
                 if (BorderColor != Color.Transparent)
                 {
                     using (Pen pen = new Pen(BorderColor, 1f))
@@ -228,6 +236,7 @@ namespace ADBFileTransfer
         private PillButton _refreshDevicesBtn;
         private PillButton _wirelessBtn;
         private PillButton _installApkBtn;
+        private PillButton _toolsBtn;
         private PillButton _themeBtn;
         private Label _statusBadge;
 
@@ -366,27 +375,30 @@ namespace ADBFileTransfer
             // Top Material 3 Expressive Card
             _topPanel = new RoundedPanel { Dock = DockStyle.Top, Height = 58, CornerRadius = 16, Padding = new Padding(14, 10, 14, 10) };
             _devLbl = new Label { Text = "Device", AutoSize = true, Location = new Point(16, 19), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
-            _deviceCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(74, 15), Width = 285 };
+            _deviceCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(74, 15), Width = 230 };
             _deviceCombo.SelectedIndexChanged += async delegate
             {
                 await LoadRemoteDirectoryAsync(_currentRemotePath);
                 await UpdateStorageInfoAsync();
             };
 
-            _refreshDevicesBtn = CreateTonalPill("Refresh", 367, 13, 82);
+            _refreshDevicesBtn = CreateTonalPill("Refresh", 312, 13, 76);
             _refreshDevicesBtn.Click += async delegate { await RefreshDevicesAsync(); };
 
-            _wirelessBtn = CreateTonalPill("Wi-Fi ADB", 455, 13, 94);
+            _wirelessBtn = CreateTonalPill("Wi-Fi ADB", 394, 13, 88);
             _wirelessBtn.Click += async delegate { await ConnectWirelessAsync(); };
 
-            _installApkBtn = CreateTonalPill("Install APK", 555, 13, 100);
+            _installApkBtn = CreateTonalPill("Install APK", 488, 13, 94);
             _installApkBtn.Click += async delegate { await InstallApkDialogAsync(); };
+
+            _toolsBtn = CreateTonalPill("Tools ▾", 588, 13, 84);
+            _toolsBtn.Click += delegate { ShowToolsMenu(); };
 
             _statusBadge = new Label
             {
                 Text = "Checking...",
                 AutoSize = true,
-                Location = new Point(668, 19),
+                Location = new Point(682, 19),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
             };
 
@@ -394,25 +406,30 @@ namespace ADBFileTransfer
             {
                 Text = "",
                 AutoSize = false,
-                Width = 225,
+                Width = 200,
                 Height = 22,
                 TextAlign = ContentAlignment.MiddleRight,
                 Location = new Point(850, 18),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9f)
             };
 
             _themeBtn = CreateTonalPill("Light Mode", 1086, 13, 104);
-            _themeBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _themeBtn.Click += delegate
             {
                 _isDarkMode = !_isDarkMode;
                 ApplyTheme(_isDarkMode);
             };
 
+            _topPanel.Layout += delegate
+            {
+                int w = _topPanel.ClientSize.Width;
+                _themeBtn.Left = w - _themeBtn.Width - 14;
+                _storageLabel.Left = Math.Max(_statusBadge.Right + 10, _themeBtn.Left - _storageLabel.Width - 10);
+            };
+
             _topPanel.Controls.AddRange(new Control[]
             {
-                _devLbl, _deviceCombo, _refreshDevicesBtn, _wirelessBtn, _installApkBtn,
+                _devLbl, _deviceCombo, _refreshDevicesBtn, _wirelessBtn, _installApkBtn, _toolsBtn,
                 _statusBadge, _storageLabel, _themeBtn
             });
 
@@ -815,7 +832,7 @@ namespace ADBFileTransfer
 
             foreach (PillButton btn in new[]
             {
-                _refreshDevicesBtn, _wirelessBtn, _installApkBtn, _themeBtn,
+                _refreshDevicesBtn, _wirelessBtn, _installApkBtn, _toolsBtn, _themeBtn,
                 _localUpBtn, _localBrowseBtn,
                 _remoteUpBtn, _remoteNewFolderBtn, _remoteRenameBtn, _remoteDeleteBtn, _remoteRefreshBtn,
                 _cancelBtn, _toggleLogBtn
@@ -828,9 +845,50 @@ namespace ADBFileTransfer
                 btn.Invalidate();
             }
 
-            _logBox.BackColor = dark ? Color.FromArgb(14, 15, 20) : Color.FromArgb(24, 26, 32);
-            _logBox.ForeColor = Color.FromArgb(220, 224, 230);
+            _logBox.BackColor = dark ? Color.FromArgb(14, 15, 20) : Color.FromArgb(245, 247, 252);
+            _logBox.ForeColor = dark ? Color.FromArgb(220, 224, 230) : Color.FromArgb(30, 34, 42);
             _themeBtn.Text = dark ? "Light Mode" : "Dark Mode";
+        }
+
+        private void ShowToolsMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add("ADB Logcat & Crash Catcher", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new LogcatForm(_adb, dev.Serial, _isDarkMode).Show(this);
+            });
+            menu.Items.Add("Scrcpy Control Center", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new ScrcpyForm(dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("App & Debloat Manager", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                new AppManagerForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add(new ToolStripSeparator());
+            bool reg = ExplorerContextMenuHelper.IsRegistered();
+            ToolStripMenuItem ctxItem = new ToolStripMenuItem("Right-Click \"Send to Phone\" in Windows Explorer") { Checked = reg };
+            ctxItem.Click += delegate
+            {
+                if (ExplorerContextMenuHelper.IsRegistered())
+                {
+                    ExplorerContextMenuHelper.Unregister();
+                    Log("Removed Windows Explorer \"Send to Phone\" context menu.");
+                }
+                else
+                {
+                    ExplorerContextMenuHelper.Register();
+                    Log("Added Windows Explorer \"Send to Phone (ZestADB)\" right-click menu.");
+                }
+            };
+            menu.Items.Add(ctxItem);
+            menu.Show(_toolsBtn, new Point(0, _toolsBtn.Height + 4));
         }
 
         private void ToggleAllChecked(ListView lv, bool check)
