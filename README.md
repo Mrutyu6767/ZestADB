@@ -6,6 +6,15 @@
 
 A lightweight, native Windows GUI for fast Android file transfers over ADB—built as a faster, more reliable alternative to Windows MTP.
 
+## Screenshots
+
+<p align="center">
+  <img src="assets/screenshots/zestadb_dark.png" alt="ZestADB v3.3.0 Main Window" width="820" />
+</p>
+<p align="center">
+  <img src="assets/screenshots/zestadb_setup.png" alt="ZestADB v3.3.0 Setup Installer" width="460" />
+</p>
+
 ## Features
 
 - **Dual-Pane Browser with Icons:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with folder/APK/archive/file icons, checkboxes, Select All, and Quick Jump shortcuts.
