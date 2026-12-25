@@ -8,9 +8,14 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 
 ## Features
 
-- **Dual-Pane Browser:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with checkboxes, Select All, and Quick Jump shortcuts.
-- **Zero-Setup Bundled ADB:** Both the installer and portable `.exe` bundle `adb.exe` & USB DLLs—no manual Platform Tools or system PATH setup needed!
-- **Material 3 Expressive UI:** Rounded cards, pill buttons, custom expressive progress bar, and Dark/Light Mode toggle.
+- **Dual-Pane Browser with Icons:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with folder/APK/archive/file icons, checkboxes, Select All, and Quick Jump shortcuts.
+- **Zero-Setup Bundled ADB & Scrcpy:** Both `adb.exe` (Platform Tools) and `scrcpy` are bundled inside the app—no manual PATH or external downloads needed!
+- **Tools Menu (v3.0.0):**
+  - **Scrcpy Control Center:** Launch screen mirroring with presets (`120 FPS Smooth`, `Low-Latency Gaming`, `Audio Only`, `Wireless`), `Stay Awake`, `Turn Screen Off`, and `Always on Top`.
+  - **ADB Logcat & Crash Catcher:** Live `logcat` stream with `Errors & Fatal`, `Fatal / Crash`, and `AndroidRuntime` filters, `dmesg`/`pstore` grabber, and **Save Bootloop Zip** export.
+  - **ADB App & Debloat Manager:** Filter User, System, and Disabled packages, Disable/Enable/Uninstall (`--user 0`), and Pull APKs.
+  - **Windows Right-Click "Send to Phone":** Toggle Explorer context menu integration to push any file or folder straight to `/sdcard/Download`.
+- **Material 3 Expressive UI:** Rounded cards, centered pill buttons, custom expressive progress bar, and Dark/Light Mode toggle.
 - **Real-Time Progress & Write Speed:** Live `%`, transferred/total MB, and `MB/s` write speed during transfers.
 - **Full-Speed ADB Push & Pull:** Transfer large files and folders without MTP freezes or disconnects.
 - **Drag & Drop:** Drag files or folders from Windows Explorer directly onto the Phone pane to push.
@@ -44,8 +49,9 @@ The compiled executable will be created at `dist\ADBFileTransfer.exe`.
 ```text
 ADBFileTransfer/
 ├── src/
-│   ├── Program.cs      # Application entry point
+│   ├── Program.cs      # Application entry point & --send CLI handler
 │   ├── AdbClient.cs    # Async ADB CLI wrapper (devices, ls, push, pull, tar, wireless)
+│   ├── ToolsDialogs.cs # Logcat, Scrcpy, App Manager, QuickSend & Explorer menu
 │   └── MainForm.cs     # Dual-pane WinForms GUI
 ├── build.bat           # One-click Windows build script
 ├── LICENSE             # MIT License
