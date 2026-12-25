@@ -210,6 +210,11 @@ namespace ADBFileTransfer
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
+
+        public const string AppVersion = "3.3.0";
+
         private readonly AdbClient _adb = new AdbClient();
         private CancellationTokenSource _cts;
         private bool _isDarkMode = true;
@@ -364,7 +369,7 @@ namespace ADBFileTransfer
 
         private void InitializeUi()
         {
-            Text = "ZestADB — By-Mrutyu";
+            Text = "ZestADB v" + AppVersion + " — By-Mrutyu";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Size = new Size(1240, 800);
             MinimumSize = new Size(1000, 640);
@@ -746,31 +751,35 @@ namespace ADBFileTransfer
 
         private void ApplyTheme(bool dark)
         {
+            Color surface = dark ? Color.FromArgb(15, 17, 23) : Color.FromArgb(238, 242, 247);
+            Color surfaceCard = dark ? Color.FromArgb(23, 26, 35) : Color.White;
+            Color listBg = dark ? Color.FromArgb(18, 21, 29) : Color.FromArgb(248, 250, 252);
+            Color inputBg = dark ? Color.FromArgb(30, 35, 48) : Color.FromArgb(241, 245, 249);
+            Color cardBorder = dark ? Color.FromArgb(42, 49, 66) : Color.FromArgb(214, 223, 236);
+
+            Color tonalBg = dark ? Color.FromArgb(33, 38, 52) : Color.FromArgb(230, 236, 245);
+            Color tonalHover = dark ? Color.FromArgb(44, 51, 70) : Color.FromArgb(216, 226, 240);
+            Color tonalBorder = dark ? Color.FromArgb(53, 61, 84) : Color.FromArgb(196, 208, 226);
+
+            Color pushBg = dark ? Color.FromArgb(59, 130, 246) : Color.FromArgb(37, 99, 235);
+            Color pushHover = dark ? Color.FromArgb(84, 148, 250) : Color.FromArgb(29, 78, 216);
+            Color pullBg = dark ? Color.FromArgb(16, 185, 129) : Color.FromArgb(5, 150, 105);
+            Color pullHover = dark ? Color.FromArgb(36, 202, 146) : Color.FromArgb(4, 120, 87);
+
+            Color textFg = dark ? Color.FromArgb(229, 233, 240) : Color.FromArgb(30, 41, 59);
+            Color mutedFg = dark ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139);
+            Color accentFg = dark ? Color.FromArgb(96, 165, 250) : Color.FromArgb(37, 99, 235);
+
             try
             {
                 int val = dark ? 1 : 0;
                 DwmSetWindowAttribute(Handle, 20, ref val, sizeof(int));
+                uint cap = (uint)ColorTranslator.ToWin32(surface);
+                uint txt = (uint)ColorTranslator.ToWin32(textFg);
+                DwmSetWindowAttribute(Handle, 35, ref cap, sizeof(uint));
+                DwmSetWindowAttribute(Handle, 36, ref txt, sizeof(uint));
             }
             catch { }
-
-            Color surface = dark ? Color.FromArgb(18, 19, 24) : Color.FromArgb(244, 246, 251);
-            Color surfaceCard = dark ? Color.FromArgb(29, 31, 40) : Color.White;
-            Color listBg = dark ? Color.FromArgb(23, 24, 31) : Color.FromArgb(250, 251, 254);
-            Color inputBg = dark ? Color.FromArgb(39, 42, 54) : Color.FromArgb(241, 244, 249);
-            Color cardBorder = dark ? Color.FromArgb(52, 56, 72) : Color.FromArgb(220, 226, 236);
-
-            Color tonalBg = dark ? Color.FromArgb(43, 46, 59) : Color.FromArgb(232, 238, 248);
-            Color tonalHover = dark ? Color.FromArgb(56, 61, 78) : Color.FromArgb(216, 226, 242);
-            Color tonalBorder = dark ? Color.FromArgb(64, 70, 88) : Color.FromArgb(204, 213, 228);
-
-            Color pushBg = dark ? Color.FromArgb(76, 141, 246) : Color.FromArgb(11, 87, 208);
-            Color pushHover = dark ? Color.FromArgb(100, 158, 250) : Color.FromArgb(26, 102, 224);
-            Color pullBg = dark ? Color.FromArgb(46, 155, 86) : Color.FromArgb(20, 108, 46);
-            Color pullHover = dark ? Color.FromArgb(62, 175, 104) : Color.FromArgb(28, 128, 58);
-
-            Color textFg = dark ? Color.FromArgb(227, 226, 233) : Color.FromArgb(27, 28, 32);
-            Color mutedFg = dark ? Color.FromArgb(158, 163, 176) : Color.FromArgb(95, 99, 104);
-            Color accentFg = dark ? Color.FromArgb(138, 180, 248) : Color.FromArgb(11, 87, 208);
 
             BackColor = surface;
             ForeColor = textFg;
@@ -785,6 +794,17 @@ namespace ADBFileTransfer
             }
             _localHeader.BackColor = surfaceCard;
             _remoteHeader.BackColor = surfaceCard;
+
+            foreach (Control lbl in new Control[]
+            {
+                _devLbl, _statusBadge, _storageLabel, _localTitle, _remoteTitle,
+                _localSelectAll, _remoteSelectAll, _turboTarCheck,
+                _localCountLabel, _remoteCountLabel, _localFilterLbl, _remoteFilterLbl,
+                _brandLabel, _progressLabel, _speedLabel
+            })
+            {
+                lbl.BackColor = Color.Transparent;
+            }
 
             _devLbl.ForeColor = textFg;
             _localTitle.ForeColor = textFg;
@@ -801,7 +821,7 @@ namespace ADBFileTransfer
             _progressLabel.ForeColor = textFg;
             _speedLabel.ForeColor = accentFg;
 
-            _progressBar.TrackColor = dark ? Color.FromArgb(44, 48, 60) : Color.FromArgb(220, 227, 238);
+            _progressBar.TrackColor = dark ? Color.FromArgb(38, 44, 60) : Color.FromArgb(220, 228, 240);
             _progressBar.FillColor = accentFg;
             _progressBar.Invalidate();
 
@@ -826,9 +846,11 @@ namespace ADBFileTransfer
             _pushBtn.NormalColor = pushBg;
             _pushBtn.HoverColor = pushHover;
             _pushBtn.ForeColor = Color.White;
+            _pushBtn.Invalidate();
             _pullBtn.NormalColor = pullBg;
             _pullBtn.HoverColor = pullHover;
             _pullBtn.ForeColor = Color.White;
+            _pullBtn.Invalidate();
 
             foreach (PillButton btn in new[]
             {
@@ -845,9 +867,14 @@ namespace ADBFileTransfer
                 btn.Invalidate();
             }
 
-            _logBox.BackColor = dark ? Color.FromArgb(14, 15, 20) : Color.FromArgb(245, 247, 252);
-            _logBox.ForeColor = dark ? Color.FromArgb(220, 224, 230) : Color.FromArgb(30, 34, 42);
+            _logBox.BackColor = dark ? Color.FromArgb(12, 14, 20) : Color.FromArgb(241, 245, 249);
+            _logBox.ForeColor = dark ? Color.FromArgb(203, 213, 225) : Color.FromArgb(30, 41, 59);
             _themeBtn.Text = dark ? "Light Mode" : "Dark Mode";
+        }
+
+        private static bool IsAdbShellReady(AdbDevice dev)
+        {
+            return dev != null && (dev.State == "device" || dev.State == "recovery");
         }
 
         private void ShowToolsMenu()
@@ -856,44 +883,76 @@ namespace ADBFileTransfer
             menu.Items.Add("ADB Logcat & Crash Catcher", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (!IsAdbShellReady(dev)) { Log("Connect your phone in Android or Recovery mode first."); return; }
                 new LogcatForm(_adb, dev.Serial, _isDarkMode).Show(this);
             });
             menu.Items.Add("Scrcpy Control Center", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
-                new ScrcpyForm(dev.Serial, _isDarkMode).ShowDialog(this);
+                if (!IsAdbShellReady(dev)) { Log("Connect your phone in Android or Recovery mode first."); return; }
+                if (dev.State == "recovery")
+                    new RecoveryMirrorForm(_adb, dev.Serial, _isDarkMode).Show(this);
+                else
+                    new ScrcpyForm(dev.Serial, _isDarkMode).ShowDialog(this);
             });
             menu.Items.Add("App & Debloat Manager", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (dev == null || dev.State != "device") { Log("App Manager requires Android OS (USB Debugging)."); return; }
                 new AppManagerForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
             });
             menu.Items.Add("Screenshot & Screen Recorder", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (dev == null || dev.State != "device") { Log("Screenshot/Record requires Android OS."); return; }
                 new ScreenCaptureForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
             });
             menu.Items.Add("Device Info, Props & Reboot", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (!IsAdbShellReady(dev)) { Log("Connect your phone in Android or Recovery mode first."); return; }
                 new DeviceInfoRebootForm(_adb, dev.Serial, _isDarkMode).Show(this);
             });
             menu.Items.Add("Root Partition Backup (boot / dtbo)", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (!IsAdbShellReady(dev)) { Log("Connect your phone in Android or Recovery mode first."); return; }
                 new PartitionBackupForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
             });
             menu.Items.Add("Smart Media Backup (Skip Existing)", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (!IsAdbShellReady(dev)) { Log("Connect your phone in Android or Recovery mode first."); return; }
                 new SmartBackupForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
+            });
+            menu.Items.Add("TWRP Control Panel (Full)", null, delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "recovery") { Log("Connect your phone in TWRP Recovery mode first."); return; }
+                new TwrpControlForm(_adb, dev.Serial, _isDarkMode).Show(this);
+            });
+            menu.Items.Add("ADB Sideload (.zip ROM / Module)", null, async delegate
+            {
+                AdbDevice dev = SelectedDevice();
+                if (dev == null || dev.State != "sideload")
+                {
+                    Log("Put your phone into Recovery -> Apply update -> Apply from ADB (sideload mode) first.");
+                    return;
+                }
+                using (OpenFileDialog ofd = new OpenFileDialog { Title = "Select ZIP to Sideload", Filter = "ZIP Packages (*.zip)|*.zip|All Files|*.*" })
+                {
+                    if (ofd.ShowDialog(this) != DialogResult.OK) return;
+                    _cts = new CancellationTokenSource();
+                    SetTransferUi(true);
+                    try
+                    {
+                        StartProgressTracking("Sideloading " + Path.GetFileName(ofd.FileName) + "...", new FileInfo(ofd.FileName).Length, false, "", dev.Serial, "");
+                        Log("Sideloading: " + ofd.FileName);
+                        AdbResult res = await _adb.RunAsync(string.Format("-s \"{0}\" sideload \"{1}\"", dev.Serial, ofd.FileName), HandleAdbOutputLine, _cts.Token);
+                        FinishProgressTracking(res.ExitCode == 0, new FileInfo(ofd.FileName).Length);
+                    }
+                    finally { SetTransferUi(false); }
+                }
             });
             menu.Items.Add("Open URL / Send Text to Phone", null, delegate
             {
@@ -910,7 +969,7 @@ namespace ADBFileTransfer
             menu.Items.Add("Magisk / KernelSU Module Manager", null, delegate
             {
                 AdbDevice dev = SelectedDevice();
-                if (dev == null || dev.State != "device") { Log("Connect your phone with USB Debugging first."); return; }
+                if (!IsAdbShellReady(dev)) { Log("Connect your phone in Android or Recovery mode first."); return; }
                 new ModuleManagerForm(_adb, dev.Serial, _isDarkMode).ShowDialog(this);
             });
             menu.Items.Add("Battery & Charging Monitor", null, delegate
@@ -1120,6 +1179,16 @@ namespace ADBFileTransfer
                         _statusBadge.Text = "Connected";
                         _statusBadge.ForeColor = Color.FromArgb(46, 204, 113);
                     }
+                    else if (first.State == "recovery")
+                    {
+                        _statusBadge.Text = "Recovery Mode";
+                        _statusBadge.ForeColor = Color.FromArgb(56, 189, 248);
+                    }
+                    else if (first.State == "sideload")
+                    {
+                        _statusBadge.Text = "Sideload Mode";
+                        _statusBadge.ForeColor = Color.FromArgb(245, 185, 66);
+                    }
                     else
                     {
                         _statusBadge.Text = "State: " + first.State;
@@ -1148,7 +1217,7 @@ namespace ADBFileTransfer
         private async Task UpdateStorageInfoAsync()
         {
             AdbDevice dev = SelectedDevice();
-            if (dev == null || dev.State != "device") { _storageLabel.Text = ""; return; }
+            if (!IsAdbShellReady(dev)) { _storageLabel.Text = ""; return; }
             try
             {
                 _storageLabel.Text = await _adb.GetStorageSummaryAsync(dev.Serial, CancellationToken.None);
@@ -1261,7 +1330,7 @@ namespace ADBFileTransfer
         private async Task LoadRemoteDirectoryAsync(string path)
         {
             AdbDevice dev = SelectedDevice();
-            if (dev == null || dev.State != "device")
+            if (!IsAdbShellReady(dev))
             {
                 _remoteList.Items.Clear();
                 return;
@@ -1324,7 +1393,7 @@ namespace ADBFileTransfer
         private async Task CreateRemoteFolderAsync()
         {
             AdbDevice dev = SelectedDevice();
-            if (dev == null || dev.State != "device") return;
+            if (!IsAdbShellReady(dev)) return;
             string name = PromptInput("New Folder on Phone", "Enter folder name:", "", _isDarkMode);
             if (string.IsNullOrWhiteSpace(name)) return;
             string target = _currentRemotePath.TrimEnd('/') + "/" + name.Trim();
@@ -1337,7 +1406,7 @@ namespace ADBFileTransfer
         {
             AdbDevice dev = SelectedDevice();
             List<ListViewItem> targets = GetTargetItems(_remoteList);
-            if (dev == null || dev.State != "device" || targets.Count == 0) return;
+            if (!IsAdbShellReady(dev) || targets.Count == 0) return;
             RemoteEntry entry = targets[0].Tag as RemoteEntry;
             if (entry == null) return;
 
@@ -1354,9 +1423,9 @@ namespace ADBFileTransfer
         private async Task InstallApkDialogAsync()
         {
             AdbDevice dev = SelectedDevice();
-            if (dev == null || dev.State != "device")
+            if (!IsAdbShellReady(dev))
             {
-                Log("Connect your phone with USB Debugging first.");
+                Log("Connect your phone with USB Debugging or Recovery mode first.");
                 return;
             }
             using (OpenFileDialog ofd = new OpenFileDialog())
@@ -1418,7 +1487,7 @@ namespace ADBFileTransfer
         {
             AdbDevice dev = SelectedDevice();
             List<ListViewItem> targets = GetTargetItems(_remoteList);
-            if (dev == null || dev.State != "device" || targets.Count == 0) return;
+            if (!IsAdbShellReady(dev) || targets.Count == 0) return;
             DialogResult confirm = MessageBox.Show(
                 string.Format("Delete {0} item(s) from your phone? This cannot be undone.", targets.Count),
                 "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
@@ -1457,9 +1526,9 @@ namespace ADBFileTransfer
         private async Task PushPathsAsync(string[] localPaths)
         {
             AdbDevice dev = SelectedDevice();
-            if (dev == null || dev.State != "device")
+            if (!IsAdbShellReady(dev))
             {
-                Log("Connect your phone with USB Debugging first.");
+                Log("Connect your phone with USB Debugging or Recovery mode first.");
                 return;
             }
 
@@ -1505,9 +1574,9 @@ namespace ADBFileTransfer
         private async Task PullSelectedAsync()
         {
             AdbDevice dev = SelectedDevice();
-            if (dev == null || dev.State != "device")
+            if (!IsAdbShellReady(dev))
             {
-                Log("Connect your phone with USB Debugging first.");
+                Log("Connect your phone with USB Debugging or Recovery mode first.");
                 return;
             }
             List<ListViewItem> targets = GetTargetItems(_remoteList);

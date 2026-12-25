@@ -1121,6 +1121,7 @@ namespace ADBFileTransfer
         private DoubleBufferedListView _partList;
         private Label _statusLbl;
         private readonly List<string[]> _allParts = new List<string[]>();
+        private bool _isAlreadyRoot = false;
         private CancellationTokenSource _cts;
 
         public PartitionBackupForm(AdbClient adb, string serial, bool dark)
@@ -1250,10 +1251,16 @@ namespace ADBFileTransfer
 
         private async Task ScanPartitionsAsync()
         {
-            _statusLbl.Text = "Scanning mapper & by-name partitions (su)...";
+            _statusLbl.Text = "Scanning mapper & by-name partitions...";
             _allParts.Clear();
 
-            AdbResult mapRes = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"su -c 'ls -1 /dev/block/mapper 2>/dev/null'\"", _serial), null, CancellationToken.None);
+            AdbResult idRes = await _adb.RunAsync(string.Format("-s \"{0}\" shell id", _serial), null, CancellationToken.None);
+            _isAlreadyRoot = (idRes.StdOut ?? "").IndexOf("uid=0", StringComparison.Ordinal) >= 0;
+
+            string mapCmd = _isAlreadyRoot
+                ? string.Format("-s \"{0}\" shell \"ls -1 /dev/block/mapper 2>/dev/null\"", _serial)
+                : string.Format("-s \"{0}\" shell \"su -c 'ls -1 /dev/block/mapper 2>/dev/null'\"", _serial);
+            AdbResult mapRes = await _adb.RunAsync(mapCmd, null, CancellationToken.None);
             foreach (string raw in (mapRes.StdOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string name = raw.Trim();
@@ -1261,7 +1268,10 @@ namespace ADBFileTransfer
                 _allParts.Add(new[] { name, "/dev/block/mapper/" + name });
             }
 
-            AdbResult bnRes = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"su -c 'ls -1 /dev/block/by-name 2>/dev/null'\"", _serial), null, CancellationToken.None);
+            string bnCmd = _isAlreadyRoot
+                ? string.Format("-s \"{0}\" shell \"ls -1 /dev/block/by-name 2>/dev/null\"", _serial)
+                : string.Format("-s \"{0}\" shell \"su -c 'ls -1 /dev/block/by-name 2>/dev/null'\"", _serial);
+            AdbResult bnRes = await _adb.RunAsync(bnCmd, null, CancellationToken.None);
             foreach (string raw in (bnRes.StdOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string name = raw.Trim();
@@ -1275,11 +1285,11 @@ namespace ADBFileTransfer
                     _allParts.Add(new[] { d, "/dev/block/mapper/" + d });
                 foreach (string p in new[] { "super", "boot_a", "init_boot_a", "vendor_boot_a", "dtbo_a", "recovery_a", "vbmeta_a" })
                     _allParts.Add(new[] { p, "/dev/block/by-name/" + p });
-                _statusLbl.Text = "Root (su) not detected; showing common partition paths.";
+                _statusLbl.Text = "Root not detected; showing common partition paths.";
             }
             else
             {
-                _statusLbl.Text = string.Format("Found {0} partitions (mapper + by-name). Check any to pull .img.", _allParts.Count);
+                _statusLbl.Text = string.Format("Found {0} partitions ({1}). Check any to pull .img.", _allParts.Count, _isAlreadyRoot ? "recovery/root" : "su");
             }
             RenderPartitions();
         }
@@ -1341,7 +1351,9 @@ namespace ADBFileTransfer
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = _adb.AdbPath,
-                    Arguments = string.Format("-s \"{0}\" exec-out \"su -c 'dd if={1} bs=1048576 2>/dev/null'\"", _serial, blockPath),
+                    Arguments = _isAlreadyRoot
+                        ? string.Format("-s \"{0}\" exec-out \"dd if={1} bs=1048576 2>/dev/null\"", _serial, blockPath)
+                        : string.Format("-s \"{0}\" exec-out \"su -c 'dd if={1} bs=1048576 2>/dev/null'\"", _serial, blockPath),
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     CreateNoWindow = true
@@ -1820,6 +1832,8 @@ namespace ADBFileTransfer
         private Label _mgrLbl;
         private Label _statusLbl;
         private string _rootTool = "";
+        private bool _isAlreadyRoot = false;
+        private int _loadGen = 0;
 
         public ModuleManagerForm(AdbClient adb, string serial, bool dark)
         {
@@ -1913,24 +1927,39 @@ namespace ADBFileTransfer
 
         private async Task LoadModulesAsync()
         {
+            int gen = ++_loadGen;
             _statusLbl.Text = "Loading modules...";
-            _list.Items.Clear();
 
-            AdbResult suCheck = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"su -c id\"", _serial), null, CancellationToken.None);
-            if ((suCheck.StdOut ?? "").IndexOf("uid=0", StringComparison.Ordinal) < 0)
+            AdbResult idRes = await _adb.RunAsync(string.Format("-s \"{0}\" shell id", _serial), null, CancellationToken.None);
+            if (gen != _loadGen || IsDisposed) return;
+            _isAlreadyRoot = (idRes.StdOut ?? "").IndexOf("uid=0", StringComparison.Ordinal) >= 0;
+
+            if (!_isAlreadyRoot)
             {
-                _mgrLbl.Text = "Root (su) not available.";
-                _statusLbl.Text = "Grant root access to shell first.";
-                return;
+                AdbResult suCheck = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"su -c id\"", _serial), null, CancellationToken.None);
+                if (gen != _loadGen || IsDisposed) return;
+                if ((suCheck.StdOut ?? "").IndexOf("uid=0", StringComparison.Ordinal) < 0)
+                {
+                    _mgrLbl.Text = "Root (su) not available.";
+                    _statusLbl.Text = "Grant root access to shell first.";
+                    _list.Items.Clear();
+                    return;
+                }
             }
 
-            AdbResult toolCheck = await _adb.RunAsync(
-                string.Format("-s \"{0}\" shell \"su -c 'if command -v ksud >/dev/null 2>&1; then echo ksud; elif command -v apd >/dev/null 2>&1; then echo apd; elif command -v magisk >/dev/null 2>&1; then echo magisk; else echo unknown; fi'\"", _serial),
-                null, CancellationToken.None);
+            string toolScript = _isAlreadyRoot
+                ? string.Format("-s \"{0}\" shell \"if command -v ksud >/dev/null 2>&1; then echo ksud; elif command -v apd >/dev/null 2>&1; then echo apd; elif command -v magisk >/dev/null 2>&1; then echo magisk; else echo recovery; fi\"", _serial)
+                : string.Format("-s \"{0}\" shell \"su -c 'if command -v ksud >/dev/null 2>&1; then echo ksud; elif command -v apd >/dev/null 2>&1; then echo apd; elif command -v magisk >/dev/null 2>&1; then echo magisk; else echo unknown; fi'\"", _serial);
+            AdbResult toolCheck = await _adb.RunAsync(toolScript, null, CancellationToken.None);
+            if (gen != _loadGen || IsDisposed) return;
             _rootTool = (toolCheck.StdOut ?? "").Trim();
-            _mgrLbl.Text = "Root Manager: " + (string.IsNullOrEmpty(_rootTool) ? "unknown" : _rootTool);
+            _mgrLbl.Text = "Root Manager: " + (string.IsNullOrEmpty(_rootTool) ? "unknown" : _rootTool) + (_isAlreadyRoot ? " (direct root)" : "");
 
-            AdbResult idsRes = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"su -c 'ls -1 /data/adb/modules 2>/dev/null'\"", _serial), null, CancellationToken.None);
+            string lsCmd = _isAlreadyRoot
+                ? string.Format("-s \"{0}\" shell \"ls -1 /data/adb/modules 2>/dev/null\"", _serial)
+                : string.Format("-s \"{0}\" shell \"su -c 'ls -1 /data/adb/modules 2>/dev/null'\"", _serial);
+            AdbResult idsRes = await _adb.RunAsync(lsCmd, null, CancellationToken.None);
+            if (gen != _loadGen || IsDisposed) return;
             List<string> modIds = new List<string>();
             foreach (string raw in (idsRes.StdOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -1944,9 +1973,11 @@ namespace ADBFileTransfer
 
             if (modIds.Count > 0)
             {
-                AdbResult propRes = await _adb.RunAsync(
-                    string.Format("-s \"{0}\" shell \"su -c 'head -n 30 /data/adb/modules/*/module.prop 2>/dev/null; echo ===DIS===; ls -1 /data/adb/modules/*/disable 2>/dev/null; echo ===REM===; ls -1 /data/adb/modules/*/remove 2>/dev/null'\"", _serial),
-                    null, CancellationToken.None);
+                string propCmd = _isAlreadyRoot
+                    ? string.Format("-s \"{0}\" shell \"head -n 30 /data/adb/modules/*/module.prop 2>/dev/null; echo ===DIS===; ls -1 /data/adb/modules/*/disable 2>/dev/null; echo ===REM===; ls -1 /data/adb/modules/*/remove 2>/dev/null\"", _serial)
+                    : string.Format("-s \"{0}\" shell \"su -c 'head -n 30 /data/adb/modules/*/module.prop 2>/dev/null; echo ===DIS===; ls -1 /data/adb/modules/*/disable 2>/dev/null; echo ===REM===; ls -1 /data/adb/modules/*/remove 2>/dev/null'\"", _serial);
+                AdbResult propRes = await _adb.RunAsync(propCmd, null, CancellationToken.None);
+                if (gen != _loadGen || IsDisposed) return;
 
                 string mode = "prop";
                 string curId = "";
@@ -1990,6 +2021,7 @@ namespace ADBFileTransfer
             }
 
             _list.BeginUpdate();
+            _list.Items.Clear();
             int count = 0;
             foreach (string id in modIds)
             {
@@ -2027,7 +2059,10 @@ namespace ADBFileTransfer
                 else if (action == "enable") cmd = "rm -f " + dir + "/disable";
                 else if (action == "remove") cmd = "touch " + dir + "/remove";
                 else if (action == "unremove") cmd = "rm -f " + dir + "/remove";
-                await _adb.RunAsync(string.Format("-s \"{0}\" shell \"su -c '{1}'\"", _serial, cmd), null, CancellationToken.None);
+                string execCmd = _isAlreadyRoot
+                    ? string.Format("-s \"{0}\" shell \"{1}\"", _serial, cmd)
+                    : string.Format("-s \"{0}\" shell \"su -c '{1}'\"", _serial, cmd);
+                await _adb.RunAsync(execCmd, null, CancellationToken.None);
             }
             await LoadModulesAsync();
         }
@@ -2243,6 +2278,591 @@ namespace ADBFileTransfer
         {
             Match m = Regex.Match(text, pattern);
             return m.Success ? m.Groups[1].Value.Trim() : "";
+        }
+    }
+
+    public class RecoveryMirrorForm : Form
+    {
+        private readonly AdbClient _adb;
+        private readonly string _serial;
+        private PictureBox _screenBox;
+        private Label _statusLbl;
+        private CancellationTokenSource _cts;
+        private int _devW = 1080;
+        private int _devH = 2400;
+        private int _bpp = 32;
+        private int _stride = 0;
+        private bool _useScreencap = false;
+        private Point _downPt = Point.Empty;
+        private bool _dragging = false;
+
+        public RecoveryMirrorForm(AdbClient adb, string serial, bool dark)
+        {
+            _adb = adb;
+            _serial = serial;
+            Text = "Recovery Screen Mirror (Framebuffer) — " + serial;
+            Size = new Size(430, 820);
+            StartPosition = FormStartPosition.CenterParent;
+            Font = new Font("Segoe UI", 9.5f);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            BackColor = dark ? Color.FromArgb(18, 19, 24) : Color.FromArgb(244, 246, 251);
+            ForeColor = dark ? Color.FromArgb(227, 226, 233) : Color.FromArgb(27, 28, 32);
+
+            _screenBox = new PictureBox
+            {
+                Dock = DockStyle.Fill,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.Black,
+                Cursor = Cursors.Hand
+            };
+            _screenBox.MouseDown += OnScreenMouseDown;
+            _screenBox.MouseUp += OnScreenMouseUp;
+
+            Panel bottom = new Panel { Dock = DockStyle.Bottom, Height = 70 };
+            Button bVolUp = MakeKeyBtn("Vol+", 10, 8, 66, 24, dark);
+            Button bVolDn = MakeKeyBtn("Vol-", 82, 8, 66, 25, dark);
+            Button bPower = MakeKeyBtn("Power", 154, 8, 72, 26, dark);
+            Button bSave = new Button
+            {
+                Text = "Save PNG",
+                Location = new Point(232, 8),
+                Size = new Size(86, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = dark ? Color.FromArgb(43, 46, 59) : Color.FromArgb(232, 238, 248),
+                ForeColor = ForeColor
+            };
+            bSave.Click += delegate
+            {
+                if (_screenBox.Image == null) return;
+                string outPng = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "ZestADB_Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
+                try { _screenBox.Image.Save(outPng, System.Drawing.Imaging.ImageFormat.Png); _statusLbl.Text = "Saved: " + outPng; }
+                catch (Exception ex) { _statusLbl.Text = "Save failed: " + ex.Message; }
+            };
+            Button bSnap = new Button
+            {
+                Text = "Refresh",
+                Location = new Point(324, 8),
+                Size = new Size(78, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(76, 141, 246),
+                ForeColor = Color.White
+            };
+            bSnap.Click += async delegate { await CaptureOnceAsync(); };
+
+            _statusLbl = new Label { Text = "Probing recovery display...", Location = new Point(10, 42), Width = 395, Height = 22 };
+            bottom.Controls.AddRange(new Control[] { bVolUp, bVolDn, bPower, bSave, bSnap, _statusLbl });
+
+            Controls.Add(_screenBox);
+            Controls.Add(bottom);
+
+            Shown += async delegate { await StartMirrorAsync(); };
+            FormClosing += delegate { if (_cts != null) _cts.Cancel(); };
+        }
+
+        private Button MakeKeyBtn(string text, int x, int y, int w, int keyCode, bool dark)
+        {
+            Button b = new Button
+            {
+                Text = text,
+                Location = new Point(x, y),
+                Size = new Size(w, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = dark ? Color.FromArgb(43, 46, 59) : Color.FromArgb(232, 238, 248),
+                ForeColor = ForeColor
+            };
+            b.Click += async delegate
+            {
+                await _adb.RunAsync(string.Format("-s \"{0}\" shell input keyevent {1}", _serial, keyCode), null, CancellationToken.None);
+            };
+            return b;
+        }
+
+        private async Task StartMirrorAsync()
+        {
+            _cts = new CancellationTokenSource();
+
+            AdbResult scProbe = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"command -v screencap\"", _serial), null, _cts.Token);
+            if (!string.IsNullOrWhiteSpace(scProbe.StdOut))
+            {
+                _useScreencap = true;
+                _statusLbl.Text = "Live via recovery screencap (click/drag to touch).";
+            }
+            else
+            {
+                AdbResult fbInfo = await _adb.RunAsync(
+                    string.Format("-s \"{0}\" shell \"if [ -e /dev/graphics/fb0 ]; then echo OK; cat /sys/class/graphics/fb0/virtual_size 2>/dev/null; cat /sys/class/graphics/fb0/bits_per_pixel 2>/dev/null; cat /sys/class/graphics/fb0/stride 2>/dev/null; fi\"", _serial),
+                    null, _cts.Token);
+                string[] lines = (fbInfo.StdOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                if (lines.Length == 0 || lines[0].Trim() != "OK")
+                {
+                    _statusLbl.Text = "DRM-only recovery: no fb0 or screencap available.";
+                    Bitmap notice = new Bitmap(420, 260);
+                    using (Graphics g = Graphics.FromImage(notice))
+                    {
+                        g.Clear(Color.FromArgb(20, 22, 30));
+                        using (Font f = new Font("Segoe UI", 10.5f))
+                        using (SolidBrush br = new SolidBrush(Color.FromArgb(220, 226, 238)))
+                        {
+                            StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                            g.DrawString(
+                                "Screen mirroring is not supported\nby this recovery kernel.\n\nNo /dev/graphics/fb0 or screencap\nfound (DRM-only: /dev/dri/card0).",
+                                f, br, new RectangleF(16, 16, 388, 228), sf);
+                        }
+                    }
+                    _screenBox.Image = notice;
+                    return;
+                }
+                if (lines.Length >= 2)
+                {
+                    string[] wh = lines[1].Split(',');
+                    if (wh.Length == 2)
+                    {
+                        int.TryParse(wh[0], out _devW);
+                        int.TryParse(wh[1], out _devH);
+                    }
+                }
+                if (lines.Length >= 3) int.TryParse(lines[2], out _bpp);
+                if (lines.Length >= 4) int.TryParse(lines[3], out _stride);
+                if (_stride <= 0) _stride = _devW * Math.Max(2, _bpp / 8);
+                _statusLbl.Text = string.Format("Live fb0: {0}x{1} {2}bpp (click/drag to touch).", _devW, _devH, _bpp);
+            }
+
+            try
+            {
+                while (!_cts.IsCancellationRequested && !IsDisposed)
+                {
+                    await CaptureOnceAsync();
+                    await Task.Delay(350, _cts.Token);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private async Task CaptureOnceAsync()
+        {
+            Bitmap bmp = await Task.Run(delegate
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = _adb.AdbPath,
+                        Arguments = _useScreencap
+                            ? string.Format("-s \"{0}\" exec-out screencap -p", _serial)
+                            : string.Format("-s \"{0}\" exec-out cat /dev/graphics/fb0", _serial),
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        CreateNoWindow = true
+                    };
+                    using (Process p = Process.Start(psi))
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        p.StandardOutput.BaseStream.CopyTo(ms);
+                        p.WaitForExit(4000);
+                        byte[] data = ms.ToArray();
+                        if (data.Length == 0) return null;
+
+                        if (_useScreencap)
+                        {
+                            using (MemoryStream imgMs = new MemoryStream(data))
+                            using (Image raw = Image.FromStream(imgMs))
+                            {
+                                _devW = raw.Width;
+                                _devH = raw.Height;
+                                return new Bitmap(raw);
+                            }
+                        }
+
+                        int rowBytes = _devW * (_bpp / 8);
+                        if (_devW <= 0 || _devH <= 0 || data.Length < rowBytes * _devH) return null;
+
+                        System.Drawing.Imaging.PixelFormat pf = _bpp == 16
+                            ? System.Drawing.Imaging.PixelFormat.Format16bppRgb565
+                            : System.Drawing.Imaging.PixelFormat.Format32bppArgb;
+                        Bitmap outBmp = new Bitmap(_devW, _devH, pf);
+                        System.Drawing.Imaging.BitmapData bd = outBmp.LockBits(
+                            new Rectangle(0, 0, _devW, _devH),
+                            System.Drawing.Imaging.ImageLockMode.WriteOnly, pf);
+                        try
+                        {
+                            for (int y = 0; y < _devH; y++)
+                            {
+                                int srcOff = y * _stride;
+                                if (srcOff + rowBytes > data.Length) break;
+                                System.Runtime.InteropServices.Marshal.Copy(
+                                    data, srcOff, IntPtr.Add(bd.Scan0, y * bd.Stride), Math.Min(rowBytes, Math.Abs(bd.Stride)));
+                            }
+                        }
+                        finally
+                        {
+                            outBmp.UnlockBits(bd);
+                        }
+                        return outBmp;
+                    }
+                }
+                catch { return null; }
+            });
+
+            if (bmp != null && !IsDisposed)
+            {
+                Image old = _screenBox.Image;
+                _screenBox.Image = bmp;
+                if (old != null) old.Dispose();
+            }
+        }
+
+        private Point MapToDevice(Point mousePt)
+        {
+            if (_screenBox.Image == null || _screenBox.ClientSize.Width <= 0 || _screenBox.ClientSize.Height <= 0)
+                return Point.Empty;
+            float imgW = _screenBox.Image.Width;
+            float imgH = _screenBox.Image.Height;
+            float boxW = _screenBox.ClientSize.Width;
+            float boxH = _screenBox.ClientSize.Height;
+            float scale = Math.Min(boxW / imgW, boxH / imgH);
+            float drawW = imgW * scale;
+            float drawH = imgH * scale;
+            float offX = (boxW - drawW) / 2f;
+            float offY = (boxH - drawH) / 2f;
+            int dx = (int)Math.Max(0, Math.Min(imgW - 1, (mousePt.X - offX) / scale));
+            int dy = (int)Math.Max(0, Math.Min(imgH - 1, (mousePt.Y - offY) / scale));
+            return new Point(dx, dy);
+        }
+
+        private void OnScreenMouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            _downPt = MapToDevice(e.Location);
+            _dragging = true;
+        }
+
+        private async void OnScreenMouseUp(object sender, MouseEventArgs e)
+        {
+            if (!_dragging || e.Button != MouseButtons.Left) return;
+            _dragging = false;
+            Point upPt = MapToDevice(e.Location);
+            int dist = Math.Abs(upPt.X - _downPt.X) + Math.Abs(upPt.Y - _downPt.Y);
+            if (dist < 18)
+                await _adb.RunAsync(string.Format("-s \"{0}\" shell input tap {1} {2}", _serial, upPt.X, upPt.Y), null, CancellationToken.None);
+            else
+                await _adb.RunAsync(string.Format("-s \"{0}\" shell input swipe {1} {2} {3} {4} 250", _serial, _downPt.X, _downPt.Y, upPt.X, upPt.Y), null, CancellationToken.None);
+        }
+    }
+
+    public class TwrpControlForm : Form
+    {
+        private readonly AdbClient _adb;
+        private readonly string _serial;
+        private TextBox _logBox;
+        private Label _statusLbl;
+        private bool _busy = false;
+
+        public TwrpControlForm(AdbClient adb, string serial, bool dark)
+        {
+            _adb = adb;
+            _serial = serial;
+            Text = "TWRP Control Panel (Full) — " + serial;
+            Size = new Size(780, 610);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false;
+            Font = new Font("Segoe UI", 9.5f);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            BackColor = dark ? Color.FromArgb(18, 19, 24) : Color.FromArgb(244, 246, 251);
+            ForeColor = dark ? Color.FromArgb(227, 226, 233) : Color.FromArgb(27, 28, 32);
+
+            Label lblMount = new Label { Text = "Mounts:", Location = new Point(14, 14), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            Button bMountData = MakeBtn("Mount /data", 86, 10, 96, dark);
+            bMountData.Click += async delegate { await RunTwrpAsync("mount /data"); };
+            Button bUnmountData = MakeBtn("Unmount /data", 188, 10, 108, dark);
+            bUnmountData.Click += async delegate { await RunTwrpAsync("unmount /data"); };
+            Button bMountSd = MakeBtn("Mount /sdcard", 302, 10, 108, dark);
+            bMountSd.Click += async delegate { await RunTwrpAsync("mount /sdcard"); };
+            Button bMountSys = MakeBtn("Mount /system", 416, 10, 108, dark);
+            bMountSys.Click += async delegate { await RunTwrpAsync("mount /system"); };
+            Button bListMounts = MakeBtn("List Mounts", 530, 10, 96, dark);
+            bListMounts.Click += async delegate { await RunTwrpAsync("listmounts"); };
+            Button bRemountRw = MakeBtn("Remount RW", 632, 10, 114, dark);
+            bRemountRw.Click += async delegate { await RunTwrpAsync("remountrw"); };
+
+            Label lblAct = new Label { Text = "Flash:", Location = new Point(14, 52), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            Button bInstall = new Button
+            {
+                Text = "Install ZIP from PC",
+                Location = new Point(86, 48),
+                Size = new Size(148, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(76, 141, 246),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+            bInstall.Click += async delegate { await InstallZipFromPcAsync(); };
+            Button bInstallPhone = MakeBtn("Install ZIP Path", 240, 48, 118, dark);
+            bInstallPhone.Click += async delegate
+            {
+                string zp = PromptText("Install ZIP on Phone", "Enter full path on phone (e.g. /sdcard/rom.zip):", "/sdcard/", dark);
+                if (!string.IsNullOrWhiteSpace(zp)) await RunTwrpAsync("install " + zp.Trim());
+            };
+            Button bSideload = MakeBtn("Start Sideload", 364, 48, 108, dark);
+            bSideload.Click += async delegate { await RunTwrpAsync("sideload"); };
+            Button bDecrypt = MakeBtn("Decrypt /data", 478, 48, 108, dark);
+            bDecrypt.Click += async delegate
+            {
+                string pw = PromptText("Decrypt Data", "Enter lockscreen PIN / password:", "", dark);
+                if (!string.IsNullOrEmpty(pw)) await RunTwrpAsync("decrypt " + pw);
+            };
+            Button bFixPerms = MakeBtn("Fix Perms", 592, 48, 82, dark);
+            bFixPerms.Click += async delegate { await RunTwrpAsync("fixperms"); };
+            Button bClearLog = MakeBtn("Clear", 680, 48, 66, dark);
+            bClearLog.Click += delegate { _logBox.Clear(); };
+
+            Label lblWipe = new Label { Text = "Wipe:", Location = new Point(14, 90), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            Button bWipeCache = MakeBtn("Wipe Cache", 86, 86, 98, dark);
+            bWipeCache.Click += async delegate
+            {
+                if (MessageBox.Show("Wipe Cache partition?", "Confirm Wipe", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    await RunTwrpAsync("wipe cache");
+            };
+            Button bWipeDalvik = MakeBtn("Wipe Dalvik", 190, 86, 98, dark);
+            bWipeDalvik.Click += async delegate
+            {
+                if (MessageBox.Show("Wipe Dalvik / ART cache?", "Confirm Wipe", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    await RunTwrpAsync("wipe dalvik");
+            };
+            Button bWipeData = MakeBtn("Wipe Data", 294, 86, 94, dark);
+            bWipeData.Click += async delegate
+            {
+                if (MessageBox.Show("Wipe Data (factory reset)?\n\nAll apps and app data will be erased.", "Confirm Wipe Data", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                    await RunTwrpAsync("wipe data");
+            };
+            Button bWipeMeta = MakeBtn("Wipe Metadata", 394, 86, 114, dark);
+            bWipeMeta.Click += async delegate
+            {
+                if (MessageBox.Show("Wipe Metadata partition?", "Confirm Wipe", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                    await RunTwrpAsync("wipe metadata");
+            };
+            Button bFormatData = new Button
+            {
+                Text = "FORMAT DATA",
+                Location = new Point(516, 86),
+                Size = new Size(134, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(204, 56, 72),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            };
+            bFormatData.Click += async delegate
+            {
+                string confirm = PromptText("DANGER: FORMAT DATA", "This ERASES ALL internal storage, photos, files, and encryption!\nType YES in all caps to confirm:", "", dark);
+                if (confirm == "YES")
+                    await RunTwrpAsync("format data");
+                else if (confirm != null)
+                    _statusLbl.Text = "Format Data cancelled (must type YES).";
+            };
+
+            Label lblBackup = new Label { Text = "Backup:", Location = new Point(14, 128), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            Button bBkBoot = MakeBtn("Backup Boot", 86, 124, 102, dark);
+            bBkBoot.Click += async delegate { await RunTwrpAsync("backup B"); };
+            Button bBkAll = MakeBtn("Backup (S/D/C/R/B)", 194, 124, 138, dark);
+            bBkAll.Click += async delegate { await RunTwrpAsync("backup SDCRB"); };
+            Button bBkCustom = MakeBtn("Custom Backup...", 338, 124, 122, dark);
+            bBkCustom.Click += async delegate
+            {
+                string opts = PromptText("TWRP Backup", "Flags (S=System D=Data C=Cache R=Recovery B=Boot A=AndroidSecure E=SDExt M=MD5):", "BR", dark);
+                if (!string.IsNullOrWhiteSpace(opts)) await RunTwrpAsync("backup " + opts.Trim());
+            };
+            Button bRestore = MakeBtn("Restore Backup...", 466, 124, 128, dark);
+            bRestore.Click += async delegate
+            {
+                string name = PromptText("TWRP Restore", "Enter backup folder name (inside /sdcard/TWRP/BACKUPS):", "", dark);
+                if (!string.IsNullOrWhiteSpace(name)) await RunTwrpAsync("restore " + name.Trim());
+            };
+            Button bPrintVer = MakeBtn("Print Vars", 600, 124, 88, dark);
+            bPrintVer.Click += async delegate { await RunTwrpAsync("print tw_version"); };
+
+            Label lblReboot = new Label { Text = "Reboot:", Location = new Point(14, 166), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            Button bRbSys = MakeBtn("System", 86, 162, 82, dark);
+            bRbSys.Click += async delegate { await RebootAsync(""); };
+            Button bRbRec = MakeBtn("Recovery", 174, 162, 88, dark);
+            bRbRec.Click += async delegate { await RebootAsync("recovery"); };
+            Button bRbBl = MakeBtn("Bootloader", 268, 162, 94, dark);
+            bRbBl.Click += async delegate { await RebootAsync("bootloader"); };
+            Button bRbFb = MakeBtn("Fastbootd", 368, 162, 92, dark);
+            bRbFb.Click += async delegate { await RebootAsync("fastboot"); };
+            Button bRbEdl = MakeBtn("EDL", 466, 162, 62, dark);
+            bRbEdl.Click += async delegate { await RebootAsync("edl"); };
+            Button bRbOff = MakeBtn("Power Off", 534, 162, 92, dark);
+            bRbOff.Click += async delegate { await RebootAsync("poweroff"); };
+
+            Label lblCmd = new Label { Text = "Command:", Location = new Point(14, 204), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            TextBox cmdBox = new TextBox
+            {
+                Location = new Point(86, 201),
+                Width = 576,
+                BackColor = dark ? Color.FromArgb(39, 42, 54) : Color.White,
+                ForeColor = ForeColor
+            };
+            Button bRunCmd = MakeBtn("Run", 668, 199, 78, dark);
+            bRunCmd.Click += async delegate
+            {
+                string c = (cmdBox.Text ?? "").Trim();
+                if (!string.IsNullOrEmpty(c)) await RunTwrpAsync(c);
+            };
+            cmdBox.KeyDown += async delegate(object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    string c = (cmdBox.Text ?? "").Trim();
+                    if (!string.IsNullOrEmpty(c)) await RunTwrpAsync(c);
+                }
+            };
+
+            _logBox = new TextBox
+            {
+                Location = new Point(14, 238),
+                Size = new Size(732, 294),
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = new Font("Consolas", 9f),
+                BackColor = dark ? Color.FromArgb(14, 15, 20) : Color.FromArgb(248, 250, 253),
+                ForeColor = dark ? Color.FromArgb(220, 224, 232) : Color.FromArgb(28, 32, 40),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+
+            _statusLbl = new Label { Text = "Ready (all TWRP CLI commands enabled).", Location = new Point(14, 540), Width = 732, Height = 22 };
+
+            Controls.AddRange(new Control[]
+            {
+                lblMount, bMountData, bUnmountData, bMountSd, bMountSys, bListMounts, bRemountRw,
+                lblAct, bInstall, bInstallPhone, bSideload, bDecrypt, bFixPerms, bClearLog,
+                lblWipe, bWipeCache, bWipeDalvik, bWipeData, bWipeMeta, bFormatData,
+                lblBackup, bBkBoot, bBkAll, bBkCustom, bRestore, bPrintVer,
+                lblReboot, bRbSys, bRbRec, bRbBl, bRbFb, bRbEdl, bRbOff,
+                lblCmd, cmdBox, bRunCmd,
+                _logBox, _statusLbl
+            });
+        }
+
+        private static string PromptText(string title, string prompt, string defaultValue, bool dark)
+        {
+            using (Form dlg = new Form())
+            {
+                dlg.Text = title;
+                dlg.Size = new Size(440, 178);
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                if (dark)
+                {
+                    dlg.BackColor = Color.FromArgb(29, 31, 40);
+                    dlg.ForeColor = Color.FromArgb(227, 226, 233);
+                }
+                Label lbl = new Label { Text = prompt, Left = 14, Top = 12, Width = 398, Height = 40 };
+                TextBox tb = new TextBox { Text = defaultValue, Left = 14, Top = 58, Width = 394 };
+                Button ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = 248, Top = 96, Width = 76 };
+                Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Left = 332, Top = 96, Width = 76 };
+                if (dark)
+                {
+                    tb.BackColor = Color.FromArgb(39, 42, 54);
+                    tb.ForeColor = Color.White;
+                    ok.FlatStyle = FlatStyle.Flat;
+                    ok.BackColor = Color.FromArgb(76, 141, 246);
+                    ok.ForeColor = Color.White;
+                    cancel.FlatStyle = FlatStyle.Flat;
+                    cancel.BackColor = Color.FromArgb(43, 46, 59);
+                    cancel.ForeColor = Color.White;
+                }
+                dlg.AcceptButton = ok;
+                dlg.CancelButton = cancel;
+                dlg.Controls.AddRange(new Control[] { lbl, tb, ok, cancel });
+                return dlg.ShowDialog() == DialogResult.OK ? tb.Text : null;
+            }
+        }
+
+        private static Button MakeBtn(string text, int x, int y, int w, bool dark)
+        {
+            return new Button
+            {
+                Text = text,
+                Location = new Point(x, y),
+                Size = new Size(w, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = dark ? Color.FromArgb(43, 46, 59) : Color.FromArgb(232, 238, 248),
+                ForeColor = dark ? Color.White : Color.FromArgb(27, 28, 32)
+            };
+        }
+
+        private void AppendLog(string msg)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke((Action)delegate { AppendLog(msg); }); } catch { }
+                return;
+            }
+            _logBox.AppendText(msg + Environment.NewLine);
+        }
+
+        private async Task RunTwrpAsync(string subCmd)
+        {
+            if (_busy) return;
+            _busy = true;
+            _statusLbl.Text = "Running: twrp " + subCmd + "...";
+            AppendLog("> twrp " + subCmd);
+            try
+            {
+                AdbResult res = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"twrp {1}\"", _serial, subCmd), AppendLog, CancellationToken.None);
+                _statusLbl.Text = res.ExitCode == 0 ? "Done: twrp " + subCmd : "Finished with exit code " + res.ExitCode;
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+
+        private async Task InstallZipFromPcAsync()
+        {
+            if (_busy) return;
+            using (OpenFileDialog ofd = new OpenFileDialog { Title = "Select ZIP to Install in TWRP", Filter = "ZIP Packages (*.zip)|*.zip|All Files|*.*" })
+            {
+                if (ofd.ShowDialog(this) != DialogResult.OK) return;
+                _busy = true;
+                string remoteZip = "/tmp/zest_install.zip";
+                try
+                {
+                    _statusLbl.Text = "Pushing " + Path.GetFileName(ofd.FileName) + " to /tmp...";
+                    AppendLog("> Pushing " + ofd.FileName + " -> " + remoteZip);
+                    AdbResult push = await _adb.PushAsync(_serial, ofd.FileName, remoteZip, AppendLog, CancellationToken.None);
+                    if (push.ExitCode != 0)
+                    {
+                        _statusLbl.Text = "Push failed (exit " + push.ExitCode + ").";
+                        return;
+                    }
+                    _statusLbl.Text = "Installing ZIP via TWRP...";
+                    AppendLog("> twrp install " + remoteZip);
+                    AdbResult inst = await _adb.RunAsync(string.Format("-s \"{0}\" shell \"twrp install {1}\"", _serial, remoteZip), AppendLog, CancellationToken.None);
+                    await _adb.RunAsync(string.Format("-s \"{0}\" shell \"rm -f {1}\"", _serial, remoteZip), null, CancellationToken.None);
+                    _statusLbl.Text = inst.ExitCode == 0 ? "Install finished!" : "Install exited with code " + inst.ExitCode;
+                }
+                finally
+                {
+                    _busy = false;
+                }
+            }
+        }
+
+        private async Task RebootAsync(string target)
+        {
+            string label = string.IsNullOrEmpty(target) ? "System" : target;
+            if (MessageBox.Show("Reboot phone to " + label + "?", "Confirm Reboot", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            string cmd = string.IsNullOrEmpty(target)
+                ? string.Format("-s \"{0}\" reboot", _serial)
+                : string.Format("-s \"{0}\" shell \"twrp reboot {1}\"", _serial, target);
+            await _adb.RunAsync(cmd, AppendLog, CancellationToken.None);
+            Close();
         }
     }
 }

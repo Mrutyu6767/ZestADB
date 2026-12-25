@@ -10,8 +10,9 @@ A lightweight, native Windows GUI for fast Android file transfers over ADB—bui
 
 - **Dual-Pane Browser with Icons:** Browse your PC and Android device (`/sdcard` or any accessible path) side by side with folder/APK/archive/file icons, checkboxes, Select All, and Quick Jump shortcuts.
 - **Zero-Setup Bundled ADB & Scrcpy:** Both `adb.exe` (Platform Tools) and `scrcpy` are bundled inside the app—no manual PATH or external downloads needed!
-- **Tools Menu (v3.2.0):**
+- **Tools Menu (v3.3.0):**
   - **Scrcpy Control Center:** Screen mirroring presets (`120 FPS`, `Low-Latency`, `Audio Only`, `Wireless`), `Stay Awake`, `Turn Screen Off`, and `Always on Top`.
+  - **Recovery Mode & Full TWRP Control Panel:** Push/pull files, pull partitions rootlessly, manage Magisk/KernelSU modules, run `twrp` commands (Mount, Flash ZIP, Wipe, Format Data, Backup/Restore, Reboot), and **ADB Sideload (`.zip`)**.
   - **ADB Logcat & Crash Catcher:** Live `logcat` viewer, error/fatal filters, `dmesg`/`pstore`, and **Save Bootloop Zip**.
   - **ADB App & Debloat Manager:** Filter User/System/Disabled apps, Disable/Enable/Uninstall (`--user 0`), and Pull APKs.
   - **Screenshot & Screen Recorder:** PNG screenshots to PC/clipboard and **MP4 recording with system audio** (via bundled `scrcpy`).

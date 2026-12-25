@@ -27,6 +27,11 @@ namespace ADBFileTransferSetup
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
+
+        private const string SetupVersion = "3.3.0";
+
         private TextBox _pathBox;
         private CheckBox _desktopChk;
         private CheckBox _startMenuChk;
@@ -38,26 +43,30 @@ namespace ADBFileTransferSetup
 
         public SetupForm()
         {
-            Text = "ZestADB Setup — By-Mrutyu";
+            Text = "ZestADB v" + SetupVersion + " Setup — By-Mrutyu";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Size = new Size(520, 360);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
-            BackColor = Color.FromArgb(22, 24, 30);
-            ForeColor = Color.FromArgb(234, 237, 243);
+            BackColor = Color.FromArgb(15, 17, 23);
+            ForeColor = Color.FromArgb(229, 233, 240);
 
             try
             {
                 int val = 1;
                 DwmSetWindowAttribute(Handle, 20, ref val, sizeof(int));
+                uint cap = (uint)ColorTranslator.ToWin32(BackColor);
+                uint txt = (uint)ColorTranslator.ToWin32(ForeColor);
+                DwmSetWindowAttribute(Handle, 35, ref cap, sizeof(uint));
+                DwmSetWindowAttribute(Handle, 36, ref txt, sizeof(uint));
             }
             catch { }
 
             Label title = new Label
             {
-                Text = "ZestADB Setup",
+                Text = "ZestADB v" + SetupVersion + " Setup",
                 Font = new Font("Segoe UI", 15f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(22, 18),
@@ -65,9 +74,9 @@ namespace ADBFileTransferSetup
             };
             Label sub = new Label
             {
-                Text = "By-Mrutyu  •  Includes bundled ADB & USB drivers",
+                Text = "By-Mrutyu  •  Bundled ADB, USB drivers & Scrcpy",
                 Font = new Font("Segoe UI", 9.5f),
-                ForeColor = Color.FromArgb(90, 178, 255),
+                ForeColor = Color.FromArgb(96, 165, 250),
                 Location = new Point(24, 50),
                 AutoSize = true
             };
@@ -209,7 +218,7 @@ namespace ADBFileTransferSetup
                     {
                         key.SetValue("DisplayName", "ADB File Transfer (By-Mrutyu)");
                         key.SetValue("Publisher", "Mrutyu");
-                        key.SetValue("DisplayVersion", "3.2.0");
+                        key.SetValue("DisplayVersion", SetupVersion);
                         key.SetValue("InstallLocation", installDir);
                         key.SetValue("UninstallString", "\"" + uninstPath + "\"");
                         key.SetValue("DisplayIcon", exePath);
